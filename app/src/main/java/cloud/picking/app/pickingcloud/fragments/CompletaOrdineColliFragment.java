@@ -4,18 +4,18 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.AsyncTask;
 import android.os.Bundle;
-import android.support.design.widget.TextInputLayout;
 import android.support.v4.app.Fragment;
-import android.support.v7.widget.LinearLayoutManager;
-import android.support.v7.widget.RecyclerView;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import org.json.JSONArray;
@@ -24,7 +24,6 @@ import org.json.JSONObject;
 
 import cloud.picking.app.pickingcloud.R;
 import cloud.picking.app.pickingcloud.activity.PickingActivity;
-import cloud.picking.app.pickingcloud.adapter.ColliAdapter;
 import cloud.picking.app.pickingcloud.helper.SharedPref;
 import cloud.picking.app.pickingcloud.helper.Utils;
 import cloud.picking.app.pickingcloud.model.Collo;
@@ -37,12 +36,14 @@ public class CompletaOrdineColliFragment extends Fragment {
     private Context c;
     private Button chiudiOrdineBtn;
     private JSONArray colli = new JSONArray();
-    private ColliAdapter colliAdapter;
-    private RecyclerView colliRecyclerView;
     private Collo collo;
+    private View addCard;
+    private View noteCard;
+    private LinearLayout colliListContainer;
+    private TextView colliEmptyView;
+    private TextView colliHintText;
     private EditText larghezzaEditText;
     private EditText noteEditText;
-    private TextInputLayout noteLayout;
     private JSONObject ordine;
     private EditText pesoEditText;
     private PickingActivity pickingActivity;
@@ -77,33 +78,7 @@ public class CompletaOrdineColliFragment extends Fragment {
         @Override
         protected void onPostExecute(Void aVoid) {
             super.onPostExecute(aVoid);
-            CompletaOrdineColliFragment.this.colliAdapter = new ColliAdapter(
-                    CompletaOrdineColliFragment.this.c, CompletaOrdineColliFragment.this.colli);
-            CompletaOrdineColliFragment.this.colliRecyclerView.setLayoutManager(
-                    new LinearLayoutManager(CompletaOrdineColliFragment.this.c));
-            CompletaOrdineColliFragment.this.colliRecyclerView.setAdapter(
-                    CompletaOrdineColliFragment.this.colliAdapter);
-
-            ColliAdapter.setClickListener(new ColliAdapter.ItemClickListener() {
-                @Override
-                public void onClick(View view, final int position) {
-                    new AlertDialog.Builder(CompletaOrdineColliFragment.this.c)
-                            .setTitle(R.string.conferma)
-                            .setMessage("Eliminare il Collo n." + (position + 1) + "?")
-                            .setNegativeButton(android.R.string.no, null)
-                            .setPositiveButton(android.R.string.yes, new DialogInterface.OnClickListener() {
-                                @Override
-                                public void onClick(DialogInterface dialog, int which) {
-                                    CompletaOrdineColliFragment.this.colliAdapter.getData().remove(position);
-                                    CompletaOrdineColliFragment.this.colliAdapter.notifyDataSetChanged();
-                                    CompletaOrdineColliFragment.this.updateColliSummary();
-                                    new SalvaColli().execute(CompletaOrdineColliFragment.this.colliAdapter.getData());
-                                }
-                            })
-                            .create()
-                            .show();
-                }
-            });
+            CompletaOrdineColliFragment.this.renderColliList();
             CompletaOrdineColliFragment.this.updateColliSummary();
         }
     }
@@ -135,6 +110,146 @@ public class CompletaOrdineColliFragment extends Fragment {
         }
     }
 
+    private void applyCardBg(View view, int bgColor, int strokeColor, float radiusDp) {
+        if (view == null || this.c == null) {
+            return;
+        }
+        float density = getResources().getDisplayMetrics().density;
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(bgColor);
+        bg.setCornerRadius(density * radiusDp);
+        if (strokeColor != 0) {
+            bg.setStroke(Math.max(1, (int) density), strokeColor);
+        }
+        view.setBackground(bg);
+    }
+
+    private void renderColliList() {
+        if (this.colliListContainer == null || this.c == null || !isAdded()) {
+            return;
+        }
+        this.colliListContainer.removeAllViews();
+        int count = this.colli != null ? this.colli.length() : 0;
+
+        if (this.colliEmptyView != null) {
+            this.colliEmptyView.setVisibility(count == 0 ? View.VISIBLE : View.GONE);
+        }
+        if (this.colliHintText != null) {
+            this.colliHintText.setVisibility(count > 0 ? View.VISIBLE : View.GONE);
+        }
+        if (count == 0) {
+            return;
+        }
+
+        float density = getResources().getDisplayMetrics().density;
+        for (int i = 0; i < count; i++) {
+            JSONObject item = this.colli.optJSONObject(i);
+            if (item == null) {
+                continue;
+            }
+            final int position = i;
+            String l = item.optString("larghezza", "0");
+            String p = item.optString("profondita", "0");
+            String a = item.optString("altezza", "0");
+            String pesoRaw = item.optString("peso", "0").replace(',', '.');
+            String pesoFormatted = Utils.isFloat(pesoRaw)
+                    ? Utils.formatQuantity(Float.parseFloat(pesoRaw))
+                    : pesoRaw;
+
+            LinearLayout row = new LinearLayout(this.c);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setClickable(true);
+            row.setFocusable(true);
+            int padH = (int) (density * 12f);
+            int padV = (int) (density * 10f);
+            row.setPadding(padH, padV, padH, padV);
+            applyCardBg(row, Color.WHITE, Color.parseColor("#E2E8F0"), 10f);
+
+            // Badge numero progressivo collo
+            TextView numBadge = new TextView(this.c);
+            numBadge.setText(String.valueOf(position + 1));
+            numBadge.setTextSize(12f);
+            numBadge.setTypeface(null, Typeface.BOLD);
+            numBadge.setTextColor(Color.parseColor("#00647b"));
+            numBadge.setGravity(Gravity.CENTER);
+            int badgeSize = (int) (density * 26f);
+            LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(badgeSize, badgeSize);
+            badgeLp.setMarginEnd((int) (density * 10f));
+            numBadge.setLayoutParams(badgeLp);
+            applyCardBg(numBadge, Color.parseColor("#ECFEFF"), Color.parseColor("#A5F3FC"), 13f);
+            row.addView(numBadge);
+
+            // Dimensioni L × P × A cm
+            TextView dimsView = new TextView(this.c);
+            dimsView.setText(l + " × " + p + " × " + a + " cm");
+            dimsView.setTextSize(13f);
+            dimsView.setTypeface(null, Typeface.BOLD);
+            dimsView.setTextColor(Color.parseColor("#1E293B"));
+            LinearLayout.LayoutParams dimsLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f);
+            dimsView.setLayoutParams(dimsLp);
+            row.addView(dimsView);
+
+            // Pillola Peso (kg)
+            TextView pesoView = new TextView(this.c);
+            pesoView.setText(pesoFormatted + " kg");
+            pesoView.setTextSize(12f);
+            pesoView.setTypeface(null, Typeface.BOLD);
+            pesoView.setTextColor(Color.parseColor("#0F172A"));
+            pesoView.setPadding((int) (density * 8f), (int) (density * 4f), (int) (density * 8f), (int) (density * 4f));
+            LinearLayout.LayoutParams pesoLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            pesoLp.setMarginEnd((int) (density * 10f));
+            pesoView.setLayoutParams(pesoLp);
+            applyCardBg(pesoView, Color.parseColor("#F1F5F9"), 0, 6f);
+            row.addView(pesoView);
+
+            // Indicatore elimina (con conferma obbligatoria al tap)
+            TextView delIcon = new TextView(this.c);
+            delIcon.setText("✕");
+            delIcon.setTextSize(14f);
+            delIcon.setTypeface(null, Typeface.BOLD);
+            delIcon.setTextColor(Color.parseColor("#DC2626"));
+            row.addView(delIcon);
+
+            row.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    CompletaOrdineColliFragment.this.confirmDeleteCollo(position);
+                }
+            });
+
+            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (i > 0) {
+                rowLp.topMargin = (int) (density * 6f);
+            }
+            row.setLayoutParams(rowLp);
+            this.colliListContainer.addView(row);
+        }
+    }
+
+    private void confirmDeleteCollo(final int position) {
+        if (this.colli == null || position < 0 || position >= this.colli.length()) {
+            return;
+        }
+        new AlertDialog.Builder(this.c)
+                .setTitle(R.string.conferma)
+                .setMessage("Eliminare il Collo n." + (position + 1) + "?")
+                .setNegativeButton(android.R.string.no, null)
+                .setPositiveButton(android.R.string.yes, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        CompletaOrdineColliFragment.this.colli.remove(position);
+                        CompletaOrdineColliFragment.this.renderColliList();
+                        CompletaOrdineColliFragment.this.updateColliSummary();
+                        new SalvaColli().execute(CompletaOrdineColliFragment.this.colli);
+                    }
+                })
+                .create()
+                .show();
+    }
+
     private void aggiungiCollo(String larghezza, String altezza, String profondita, float pesoFloat) {
         JSONObject newCollo = new JSONObject();
         try {
@@ -145,10 +260,10 @@ public class CompletaOrdineColliFragment extends Fragment {
         } catch (JSONException e) {
             e.printStackTrace();
         }
-        this.colliAdapter.getData().put(newCollo);
-        this.colliAdapter.notifyDataSetChanged();
+        this.colli.put(newCollo);
+        renderColliList();
         updateColliSummary();
-        new SalvaColli().execute(this.colliAdapter.getData());
+        new SalvaColli().execute(this.colli);
 
         this.larghezzaEditText.getText().clear();
         this.altezzaEditText.getText().clear();
@@ -185,10 +300,13 @@ public class CompletaOrdineColliFragment extends Fragment {
         this.summaryTitle = (TextView) view.findViewById(R.id.completa_summary_title);
         this.summarySub = (TextView) view.findViewById(R.id.completa_summary_sub);
         this.summaryPct = (TextView) view.findViewById(R.id.completa_summary_pct);
+        this.addCard = view.findViewById(R.id.colli_add_card);
+        this.noteCard = view.findViewById(R.id.colli_note_card);
+        this.colliListContainer = (LinearLayout) view.findViewById(R.id.colli_list_container);
+        this.colliEmptyView = (TextView) view.findViewById(R.id.colli_empty_view);
+        this.colliHintText = (TextView) view.findViewById(R.id.colli_hint_text);
         this.btnCopiaUltimoCollo = (TextView) view.findViewById(R.id.btn_copia_ultimo_collo);
-        this.colliRecyclerView = (RecyclerView) view.findViewById(R.id.colliRecyclerView);
         this.chiudiOrdineBtn = (Button) view.findViewById(R.id.btn_colli_chiudi);
-        this.noteLayout = (TextInputLayout) view.findViewById(R.id.ordine_note_layout);
         this.larghezzaEditText = (EditText) view.findViewById(R.id.collo_larghezza);
         this.altezzaEditText = (EditText) view.findViewById(R.id.collo_altezza);
         this.profonditaEditText = (EditText) view.findViewById(R.id.collo_profondita);
@@ -196,15 +314,19 @@ public class CompletaOrdineColliFragment extends Fragment {
         this.aggiungiColloBtn = (Button) view.findViewById(R.id.btn_aggiungi_collo);
         this.noteEditText = (EditText) view.findViewById(R.id.ordine_note);
 
+        int cardBorder = Color.parseColor("#E2E8F0");
+        applyCardBg(this.addCard, Color.WHITE, cardBorder, 10f);
+        applyCardBg(this.noteCard, Color.WHITE, cardBorder, 10f);
+        applyCardBg(this.colliEmptyView, Color.WHITE, Color.parseColor("#CBD5E1"), 10f);
+        applyCardBg(this.aggiungiColloBtn, Color.parseColor("#059669"), 0, 10f);
+
         if (this.btnCopiaUltimoCollo != null) {
             this.btnCopiaUltimoCollo.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    JSONArray currentColli = CompletaOrdineColliFragment.this.colliAdapter != null
-                            ? CompletaOrdineColliFragment.this.colliAdapter.getData()
-                            : CompletaOrdineColliFragment.this.colli;
-                    if (currentColli != null && currentColli.length() > 0) {
-                        JSONObject last = currentColli.optJSONObject(currentColli.length() - 1);
+                    if (CompletaOrdineColliFragment.this.colli != null && CompletaOrdineColliFragment.this.colli.length() > 0) {
+                        JSONObject last = CompletaOrdineColliFragment.this.colli.optJSONObject(
+                                CompletaOrdineColliFragment.this.colli.length() - 1);
                         if (last != null) {
                             CompletaOrdineColliFragment.this.larghezzaEditText.setText(last.optString("larghezza", ""));
                             CompletaOrdineColliFragment.this.altezzaEditText.setText(last.optString("altezza", ""));
@@ -281,9 +403,69 @@ public class CompletaOrdineColliFragment extends Fragment {
         this.chiudiOrdineBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                int numColli = CompletaOrdineColliFragment.this.colliAdapter != null
-                        ? CompletaOrdineColliFragment.this.colliAdapter.getData().length()
-                        : CompletaOrdineColliFragment.this.colli.length();
+                final int numColli = CompletaOrdineColliFragment.this.colli != null
+                        ? CompletaOrdineColliFragment.this.colli.length()
+                        : 0;
+                boolean hasPendingInputs = CompletaOrdineColliFragment.this.hasPendingColloInputs();
+
+                if (hasPendingInputs) {
+                    Utils.playErrorTone();
+                    if (numColli <= 0) {
+                        new AlertDialog.Builder(CompletaOrdineColliFragment.this.c)
+                                .setTitle("Collo non aggiunto")
+                                .setMessage("Hai compilato i campi di un collo ma non lo hai ancora aggiunto con \"+\".\nAggiungi almeno un collo prima di chiudere l'ordine.")
+                                .setNegativeButton("ANNULLA", null)
+                                .setPositiveButton("AGGIUNGI COLLO", new DialogInterface.OnClickListener() {
+                                    @Override
+                                    public void onClick(DialogInterface dialog, int which) {
+                                        CompletaOrdineColliFragment.this.aggiungiColloBtn.performClick();
+                                    }
+                                })
+                                .create()
+                                .show();
+                    } else {
+                        new AlertDialog.Builder(CompletaOrdineColliFragment.this.c)
+                                .setTitle("Collo non aggiunto")
+                                .setMessage("Hai compilato i campi di un nuovo collo ma non lo hai aggiunto con \"+\".\nCosa vuoi fare?")
+                                .setPositiveButton("AGGIUNGI COLLO", new DialogInterface.OnClickListener() {
+                                    @Override
+                                    public void onClick(DialogInterface dialog, int which) {
+                                        CompletaOrdineColliFragment.this.aggiungiColloBtn.performClick();
+                                    }
+                                })
+                                .setNeutralButton("CHIUDI SENZA", new DialogInterface.OnClickListener() {
+                                    @Override
+                                    public void onClick(DialogInterface dialog, int which) {
+                                        CompletaOrdineColliFragment.this.pickingActivity.salvaNumColliNote(
+                                                String.valueOf(numColli),
+                                                CompletaOrdineColliFragment.this.noteEditText.getText().toString());
+                                    }
+                                })
+                                .setNegativeButton("ANNULLA", null)
+                                .create()
+                                .show();
+                    }
+                    return;
+                }
+
+                if (numColli <= 0) {
+                    Utils.playErrorTone();
+                    new AlertDialog.Builder(CompletaOrdineColliFragment.this.c)
+                            .setTitle("Nessun collo inserito")
+                            .setMessage("Per chiudere l'ordine è obbligatorio inserire e aggiungere almeno un collo.")
+                            .setPositiveButton(android.R.string.ok, new DialogInterface.OnClickListener() {
+                                @Override
+                                public void onClick(DialogInterface dialog, int which) {
+                                    if (CompletaOrdineColliFragment.this.larghezzaEditText != null) {
+                                        CompletaOrdineColliFragment.this.larghezzaEditText.requestFocus();
+                                    }
+                                }
+                            })
+                            .create()
+                            .show();
+                    return;
+                }
+
                 CompletaOrdineColliFragment.this.pickingActivity.salvaNumColliNote(
                         String.valueOf(numColli),
                         CompletaOrdineColliFragment.this.noteEditText.getText().toString());
@@ -294,13 +476,20 @@ public class CompletaOrdineColliFragment extends Fragment {
         return view;
     }
 
+    private boolean hasPendingColloInputs() {
+        String l = this.larghezzaEditText != null ? this.larghezzaEditText.getText().toString().trim() : "";
+        String p = this.profonditaEditText != null ? this.profonditaEditText.getText().toString().trim() : "";
+        String a = this.altezzaEditText != null ? this.altezzaEditText.getText().toString().trim() : "";
+        String kg = this.pesoEditText != null ? this.pesoEditText.getText().toString().trim() : "";
+        return !l.isEmpty() || !p.isEmpty() || !a.isEmpty() || !kg.isEmpty();
+    }
+
     private void updateColliSummary() {
-        JSONArray currentColli = this.colliAdapter != null ? this.colliAdapter.getData() : this.colli;
-        int numColli = currentColli != null ? currentColli.length() : 0;
+        int numColli = this.colli != null ? this.colli.length() : 0;
         float totalWeight = 0.0f;
-        if (currentColli != null) {
-            for (int i = 0; i < currentColli.length(); i++) {
-                JSONObject cObj = currentColli.optJSONObject(i);
+        if (this.colli != null) {
+            for (int i = 0; i < this.colli.length(); i++) {
+                JSONObject cObj = this.colli.optJSONObject(i);
                 if (cObj != null) {
                     String pStr = cObj.optString("peso", "0").replace(',', '.');
                     if (Utils.isFloat(pStr)) {

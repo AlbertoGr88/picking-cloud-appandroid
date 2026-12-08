@@ -8,6 +8,7 @@ import android.support.v7.widget.RecyclerView;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.TextView;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -19,6 +20,7 @@ import cloud.picking.app.pickingcloud.adapter.ListeAdapter;
 public class ListeFragment extends Fragment {
     public static final String TAG = "Liste";
     private ListeAdapter adapter;
+    private TextView emptyView;
     private ListeActivity listeActivity;
     private OnListFragmentInteractionListener mListener;
     private RecyclerView recyclerView;
@@ -26,6 +28,33 @@ public class ListeFragment extends Fragment {
     public interface OnListFragmentInteractionListener {
         void onListFragmentInteraction(JSONObject item);
         void onListFragmentLongClick(JSONObject item);
+    }
+
+    private void updateHeaderAndEmpty(JSONArray liste) {
+        int total = liste != null ? liste.length() : 0;
+        int completed = 0;
+        if (liste != null) {
+            for (int i = 0; i < total; i++) {
+                JSONObject item = liste.optJSONObject(i);
+                if (item != null && "1".equals(item.optString("completata", item.optString("completa", "0")))) {
+                    completed++;
+                }
+            }
+        }
+        int inProgress = total - completed;
+        if (this.emptyView != null) {
+            this.emptyView.setVisibility(total == 0 ? View.VISIBLE : View.GONE);
+        }
+        if (this.listeActivity != null && this.listeActivity.getSupportActionBar() != null) {
+            this.listeActivity.getSupportActionBar().setTitle(R.string.liste_prodotti);
+            if (total > 0) {
+                String totalLbl = total == 1 ? "1 lista" : (total + " liste");
+                this.listeActivity.getSupportActionBar().setSubtitle(
+                        totalLbl + " (" + inProgress + " in corso · " + completed + " complete)");
+            } else {
+                this.listeActivity.getSupportActionBar().setSubtitle(null);
+            }
+        }
     }
 
     @Override
@@ -48,21 +77,36 @@ public class ListeFragment extends Fragment {
                 if (ListeFragment.this.adapter != null) {
                     ListeFragment.this.adapter.setData(liste);
                 }
+                ListeFragment.this.updateHeaderAndEmpty(liste);
             }
         });
     }
 
     @Override
     public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
-        this.listeActivity.getToolbar().setTitle(R.string.liste_prodotti);
         this.listeActivity.getAddLista().show();
         View view = inflater.inflate(R.layout.fragment_liste, container, false);
         Context context = view.getContext();
+        this.emptyView = (TextView) view.findViewById(R.id.lista_empty_view);
         this.recyclerView = (RecyclerView) view.findViewById(R.id.lista_prodotti_ordini);
         this.recyclerView.setLayoutManager(new LinearLayoutManager(context));
-        this.adapter = new ListeAdapter(this.listeActivity.getListe(), this.mListener);
+        JSONArray liste = this.listeActivity.getListe();
+        this.adapter = new ListeAdapter(liste, this.mListener);
         this.recyclerView.setAdapter(this.adapter);
+        updateHeaderAndEmpty(liste);
         return view;
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (this.listeActivity != null) {
+            JSONArray liste = this.listeActivity.getListe();
+            if (this.adapter != null) {
+                this.adapter.setData(liste);
+            }
+            updateHeaderAndEmpty(liste);
+        }
     }
 
     @Override

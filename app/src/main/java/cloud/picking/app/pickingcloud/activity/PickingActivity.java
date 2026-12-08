@@ -399,21 +399,6 @@ public class PickingActivity extends AppCompatActivity implements ProdottiOrdine
             payload.put("colli", batchColli);
             anagrafiche.put("ordini");
 
-            DaRiassortire daRiassortireSync = new DaRiassortire(this.sharedPref);
-            daRiassortireSync.load();
-            payload.put("da_riassortire", daRiassortireSync.get());
-            anagrafiche.put("da_riassortire");
-
-            UbicazioneTemporanea ubiTempSync = new UbicazioneTemporanea(this.sharedPref);
-            ubiTempSync.load();
-            payload.put("ubicazioni_temporanee", ubiTempSync.getForSync());
-            anagrafiche.put("ubicazioni");
-
-            Lista listeSync = new Lista(this.sharedPref);
-            listeSync.load();
-            payload.put("liste", listeSync.getForSync());
-            anagrafiche.put("liste");
-
             payload.put("anagrafiche", anagrafiche);
         } catch (JSONException e) {
             e.printStackTrace();
@@ -424,6 +409,7 @@ public class PickingActivity extends AppCompatActivity implements ProdottiOrdine
             public void onResponse(JSONObject response) {
                 try {
                     if (response.optBoolean("response", false)) {
+                        PickingActivity.this.sharedPref.applyServerDailyStats(response.optJSONObject("stats_oggi"));
                         String lastSync = response.optString("ultima_sincronizzazione", "");
                         if (!lastSync.isEmpty()) {
                             PickingActivity.this.sharedPref.lastSync(lastSync);
@@ -433,8 +419,6 @@ public class PickingActivity extends AppCompatActivity implements ProdottiOrdine
                         }
                         PickingActivity.this.ordineModel.getDaSincronizzareRemove(syncedOrderIds);
                         PickingActivity.this.sharedPref.setColliUpdated(false);
-                        new UbicazioneTemporanea(PickingActivity.this.sharedPref).svuota();
-                        new Lista(PickingActivity.this.sharedPref).svuotaComplete();
                         Utils.showToast(PickingActivity.this.c, R.string.ordine_sincronizzato);
                     } else {
                         Utils.showToast(PickingActivity.this.c, R.string.errore_sincronizzazione_ordine, 1);
@@ -459,7 +443,7 @@ public class PickingActivity extends AppCompatActivity implements ProdottiOrdine
         });
 
         req.addStringParam("json", payload.toString());
-        req.setRetryPolicy(new DefaultRetryPolicy(10000, 0, 1.0f));
+        req.setRetryPolicy(new DefaultRetryPolicy(15000, 1, 1.0f));
         req.setShouldCache(false);
         VolleyController.getInstance(this.c).addToRequestQueue(req);
     }

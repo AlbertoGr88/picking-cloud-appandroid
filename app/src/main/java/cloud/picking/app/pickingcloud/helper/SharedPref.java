@@ -6,6 +6,12 @@ import android.content.SharedPreferences;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+
 public class SharedPref {
     public static final String AUTH = "auth";
     public static final String AUTOSYNC = "autosync";
@@ -29,6 +35,17 @@ public class SharedPref {
     public static final String UNSAVED_QTY_ASK = "ask";
     public static final String UNSAVED_QTY_SAVE = "save";
     public static final String UNSAVED_QTY_DISCARD = "discard";
+    public static final String DAILY_STATS_DATE = "daily_stats_date";
+    public static final String DAILY_LOCAL_ORDER_IDS = "daily_local_order_ids";
+    public static final String DAILY_LOCAL_ROW_KEYS = "daily_local_row_keys";
+    public static final String DAILY_LOCAL_PIECES = "daily_local_pieces";
+    public static final String DAILY_UNSYNCED_ORDER_IDS = "daily_unsynced_order_ids";
+    public static final String DAILY_UNSYNCED_ROW_KEYS = "daily_unsynced_row_keys";
+    public static final String DAILY_UNSYNCED_PIECES = "daily_unsynced_pieces";
+    public static final String DAILY_SERVER_DATE = "daily_server_date";
+    public static final String DAILY_SERVER_ORDERS = "daily_server_orders";
+    public static final String DAILY_SERVER_ROWS = "daily_server_rows";
+    public static final String DAILY_SERVER_PIECES = "daily_server_pieces";
     public static final String isFirstSyncPerformed = "isFirstSyncPerformed";
 
     private SharedPreferences authSharedPreferences = null;
@@ -234,6 +251,171 @@ public class SharedPref {
             return value;
         }
         return UNSAVED_QTY_ASK;
+    }
+
+    private String getTodayDateKey() {
+        return new SimpleDateFormat("yyyy-MM-dd", Locale.ITALY).format(new Date());
+    }
+
+    private Set<String> readStringSetPref(String key) {
+        String raw = getAuthPrefs().getString(key, "");
+        Set<String> result = new HashSet<>();
+        if (raw != null && !raw.isEmpty()) {
+            String[] parts = raw.split(",");
+            for (String part : parts) {
+                String trimmed = part.trim();
+                if (!trimmed.isEmpty()) {
+                    result.add(trimmed);
+                }
+            }
+        }
+        return result;
+    }
+
+    private String serializeStringSet(Set<String> values) {
+        if (values == null || values.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (String v : values) {
+            if (v == null || v.trim().isEmpty()) {
+                continue;
+            }
+            if (sb.length() > 0) {
+                sb.append(',');
+            }
+            sb.append(v.trim());
+        }
+        return sb.toString();
+    }
+
+    private void ensureDailyStatsDate() {
+        String today = getTodayDateKey();
+        SharedPreferences prefs = getAuthPrefs();
+        String savedDate = prefs.getString(DAILY_STATS_DATE, "");
+        if (!today.equals(savedDate)) {
+            prefs.edit()
+                    .putString(DAILY_STATS_DATE, today)
+                    .putString(DAILY_LOCAL_ORDER_IDS, "")
+                    .putString(DAILY_LOCAL_ROW_KEYS, "")
+                    .putFloat(DAILY_LOCAL_PIECES, 0.0f)
+                    .putString(DAILY_UNSYNCED_ORDER_IDS, "")
+                    .putString(DAILY_UNSYNCED_ROW_KEYS, "")
+                    .putFloat(DAILY_UNSYNCED_PIECES, 0.0f)
+                    .commit();
+        }
+    }
+
+    public void recordOrderCompletedToday(String ido) {
+        if (ido == null || ido.trim().isEmpty()) {
+            return;
+        }
+        ensureDailyStatsDate();
+        String cleanIdo = ido.trim();
+        Set<String> localIds = readStringSetPref(DAILY_LOCAL_ORDER_IDS);
+        Set<String> unsyncedIds = readStringSetPref(DAILY_UNSYNCED_ORDER_IDS);
+        boolean changed = localIds.add(cleanIdo);
+        changed = unsyncedIds.add(cleanIdo) || changed;
+        if (changed) {
+            getAuthPrefs().edit()
+                    .putString(DAILY_LOCAL_ORDER_IDS, serializeStringSet(localIds))
+                    .putString(DAILY_UNSYNCED_ORDER_IDS, serializeStringSet(unsyncedIds))
+                    .commit();
+        }
+    }
+
+    public void recordPickDeltaToday(String ido, String rigaId, float deltaPieces) {
+        if (deltaPieces <= 0.0f) {
+            return;
+        }
+        ensureDailyStatsDate();
+        SharedPreferences prefs = getAuthPrefs();
+        String rowKey = (ido != null ? ido.trim() : "") + ":" + (rigaId != null ? rigaId.trim() : "");
+        Set<String> localRows = readStringSetPref(DAILY_LOCAL_ROW_KEYS);
+        Set<String> unsyncedRows = readStringSetPref(DAILY_UNSYNCED_ROW_KEYS);
+        if (!":".equals(rowKey)) {
+            localRows.add(rowKey);
+            unsyncedRows.add(rowKey);
+        }
+        float localPieces = Utils.floatRound(prefs.getFloat(DAILY_LOCAL_PIECES, 0.0f) + deltaPieces, 3);
+        float unsyncedPieces = Utils.floatRound(prefs.getFloat(DAILY_UNSYNCED_PIECES, 0.0f) + deltaPieces, 3);
+        prefs.edit()
+                .putString(DAILY_LOCAL_ROW_KEYS, serializeStringSet(localRows))
+                .putString(DAILY_UNSYNCED_ROW_KEYS, serializeStringSet(unsyncedRows))
+                .putFloat(DAILY_LOCAL_PIECES, localPieces)
+                .putFloat(DAILY_UNSYNCED_PIECES, unsyncedPieces)
+                .commit();
+    }
+
+    /**
+     * Recepimento opzionale delle statistiche giornaliere fornite dal backend in risposta a sync/download.
+     * Formato atteso: {"ordini_evasi": 18, "righe_evase": 94, "pezzi_evasi": 312}
+     */
+    public void applyServerDailyStats(JSONObject statsOggi) {
+        if (statsOggi == null) {
+            return;
+        }
+        ensureDailyStatsDate();
+        String today = getTodayDateKey();
+        int orders = statsOggi.optInt("ordini_evasi", -1);
+        int rows = statsOggi.optInt("righe_evase", -1);
+        float pieces = statsOggi.has("pezzi_evasi")
+                ? Utils.floatRound((float) statsOggi.optDouble("pezzi_evasi", -1.0d), 3)
+                : -1.0f;
+        SharedPreferences.Editor ed = getAuthPrefs().edit();
+        ed.putString(DAILY_SERVER_DATE, today);
+        if (orders >= 0) {
+            ed.putInt(DAILY_SERVER_ORDERS, orders);
+            ed.putString(DAILY_UNSYNCED_ORDER_IDS, "");
+        }
+        if (rows >= 0) {
+            ed.putInt(DAILY_SERVER_ROWS, rows);
+            ed.putString(DAILY_UNSYNCED_ROW_KEYS, "");
+        }
+        if (pieces >= 0.0f) {
+            ed.putFloat(DAILY_SERVER_PIECES, pieces);
+            ed.putFloat(DAILY_UNSYNCED_PIECES, 0.0f);
+        }
+        ed.commit();
+    }
+
+    public int getDailyOrdersCompletedCount() {
+        ensureDailyStatsDate();
+        SharedPreferences prefs = getAuthPrefs();
+        String today = getTodayDateKey();
+        if (today.equals(prefs.getString(DAILY_SERVER_DATE, ""))) {
+            int serverOrders = prefs.getInt(DAILY_SERVER_ORDERS, -1);
+            if (serverOrders >= 0) {
+                return serverOrders + readStringSetPref(DAILY_UNSYNCED_ORDER_IDS).size();
+            }
+        }
+        return readStringSetPref(DAILY_LOCAL_ORDER_IDS).size();
+    }
+
+    public int getDailyRowsPickedCount() {
+        ensureDailyStatsDate();
+        SharedPreferences prefs = getAuthPrefs();
+        String today = getTodayDateKey();
+        if (today.equals(prefs.getString(DAILY_SERVER_DATE, ""))) {
+            int serverRows = prefs.getInt(DAILY_SERVER_ROWS, -1);
+            if (serverRows >= 0) {
+                return serverRows + readStringSetPref(DAILY_UNSYNCED_ROW_KEYS).size();
+            }
+        }
+        return readStringSetPref(DAILY_LOCAL_ROW_KEYS).size();
+    }
+
+    public float getDailyPiecesPickedCount() {
+        ensureDailyStatsDate();
+        SharedPreferences prefs = getAuthPrefs();
+        String today = getTodayDateKey();
+        if (today.equals(prefs.getString(DAILY_SERVER_DATE, ""))) {
+            float serverPieces = prefs.getFloat(DAILY_SERVER_PIECES, -1.0f);
+            if (serverPieces >= 0.0f) {
+                return Utils.floatRound(serverPieces + prefs.getFloat(DAILY_UNSYNCED_PIECES, 0.0f), 3);
+            }
+        }
+        return Utils.floatRound(prefs.getFloat(DAILY_LOCAL_PIECES, 0.0f), 3);
     }
 
     public boolean hasColliUpdated() {

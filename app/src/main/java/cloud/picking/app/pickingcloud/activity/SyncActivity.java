@@ -86,6 +86,7 @@ public class SyncActivity extends AppCompatActivity {
             public void onResponse(JSONObject response) throws JSONException {
                 if (response.optBoolean("response", false)) {
                     SyncActivity.this.sharedPref.setLicense(response.optJSONObject("license"));
+                    SyncActivity.this.sharedPref.applyServerDailyStats(response.optJSONObject("stats_oggi"));
                     SyncActivity.this.sharedPref.isFirstSyncPerformed(true);
                     try {
                         if (SyncActivity.this.isSyncCompleta()) {
@@ -242,14 +243,13 @@ public class SyncActivity extends AppCompatActivity {
             public void onResponse(JSONObject response) throws JSONException {
                 if (response.optBoolean("response", false)) {
                     SyncActivity.this.sharedPref.setLicense(response.optJSONObject("license"));
+                    SyncActivity.this.sharedPref.applyServerDailyStats(response.optJSONObject("stats_oggi"));
                     if (isFirstCall && SyncActivity.this.isSyncCompleta()) {
                         Log.d(TAG, "Liste Sincronizzate");
                         try {
                             JSONObject listeObj = response.optJSONObject("liste");
-                            if (listeObj != null) {
-                                Lista listaModel = new Lista(SyncActivity.this.sharedPref);
-                                listaModel.saveAll(listeObj);
-                            }
+                            Lista listaModel = new Lista(SyncActivity.this.sharedPref);
+                            listaModel.mergeAfterSync(listeObj);
                         } catch (Exception e) {
                             e.printStackTrace();
                         }
@@ -332,7 +332,8 @@ public class SyncActivity extends AppCompatActivity {
         }
 
         req.addStringParam(JSON_PARAM, payload.toString());
-        req.setRetryPolicy(new DefaultRetryPolicy(10000, 0, 1.0f));
+        req.setRetryPolicy(new DefaultRetryPolicy(15000, 1, 1.0f));
+        req.setShouldCache(false);
         VolleyController.getInstance(this.c).addToRequestQueue(req);
     }
 

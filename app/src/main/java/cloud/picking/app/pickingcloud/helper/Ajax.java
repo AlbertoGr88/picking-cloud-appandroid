@@ -103,6 +103,7 @@ public class Ajax extends SimpleMultiPartRequest {
 
     @Override
     public Map<String, String> getHeaders() throws AuthFailureError {
+        this.mHeaders.put("Connection", "close");
         if (!"".equals(this.sharedPref.getSession())) {
             this.mHeaders.put("Cookie", SharedPref.SESSION_NAME + "=" + this.sharedPref.getSession() + ";");
         }

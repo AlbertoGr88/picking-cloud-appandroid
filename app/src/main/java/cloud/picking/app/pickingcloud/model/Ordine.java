@@ -53,8 +53,14 @@ public class Ordine {
                         JSONObject riga = prd.getJSONObject(j);
                         String rigaId = riga.has("IdRigaOrdine") ? riga.optString("IdRigaOrdine") : riga.optString("IdRiga");
                         if (rigaId.equals(idRiga)) {
+                            String prevRaw = riga.optString("Scannerizzato", "0").replace(',', '.');
+                            float prevVal = Utils.isFloat(prevRaw) ? Utils.floatRound(Float.parseFloat(prevRaw), 3) : 0.0f;
                             String cleanScan = scannerizzato != null ? scannerizzato.replace(',', '.') : "0";
                             float scanVal = Utils.isFloat(cleanScan) ? Utils.floatRound(Float.parseFloat(cleanScan), 3) : 0.0f;
+                            float delta = Utils.floatRound(scanVal - prevVal, 3);
+                            if (delta > 0.0f && this.sharedPref != null) {
+                                this.sharedPref.recordPickDeltaToday(ido, idRiga, delta);
+                            }
                             riga.put("Scannerizzato", String.valueOf(scanVal));
                             riga.put("updated", "1");
                             if (forzaScan != null && !forzaScan.isEmpty()) {
@@ -156,6 +162,9 @@ public class Ordine {
             i++;
         }
         if (updated) {
+            if (this.sharedPref != null) {
+                this.sharedPref.recordOrderCompletedToday(ido);
+            }
             try {
                 Utils.writeToFile(getPath(), ordini.toString());
             } catch (IOException e) {
@@ -610,9 +619,16 @@ public class Ordine {
                         float qty = Float.parseFloat(riga.optString("Qty", "0").replace(',', '.'));
                         qty = Utils.floatRound(qty, 3);
                         if (rigaPid.equals(targetPid)) {
+                            String prevRaw = riga.optString("Scannerizzato", "0").replace(',', '.');
+                            float prevVal = Utils.isFloat(prevRaw) ? Utils.floatRound(Float.parseFloat(prevRaw), 3) : 0.0f;
                             float assigned = Math.min(qty, Math.max(0.0f, remainingToAssign));
                             assigned = Utils.floatRound(assigned, 3);
                             remainingToAssign = Utils.floatRound(Math.max(0.0f, remainingToAssign - assigned), 3);
+                            float delta = Utils.floatRound(assigned - prevVal, 3);
+                            if (delta > 0.0f && this.sharedPref != null) {
+                                String rId = riga.has("IdRigaOrdine") ? riga.optString("IdRigaOrdine", "") : riga.optString("IdRiga", "");
+                                this.sharedPref.recordPickDeltaToday(currentIdo, rId, delta);
+                            }
                             riga.put("Scannerizzato", String.valueOf(assigned));
                             riga.put("updated", "1");
                             if (forzaScan != null && !forzaScan.isEmpty()) {

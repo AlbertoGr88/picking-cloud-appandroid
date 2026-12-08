@@ -1,11 +1,12 @@
 package cloud.picking.app.pickingcloud.adapter;
 
 import android.content.Context;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.support.v7.widget.RecyclerView;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.ImageView;
 import android.widget.TextView;
 
 import org.json.JSONArray;
@@ -22,18 +23,24 @@ public class ListeAdapter extends RecyclerView.Adapter<ListeAdapter.ViewHolder> 
     private JSONArray mValues;
 
     public class ViewHolder extends RecyclerView.ViewHolder {
-        public final ImageView mCompletataView;
-        public final TextView mInfoView;
-        public JSONObject mItem;
+        public final View mCardRoot;
+        public final View mAccentBar;
         public final TextView mNomeView;
+        public final TextView mStatusBadge;
+        public final TextView mDateView;
+        public final TextView mCountView;
+        public JSONObject mItem;
         public final View mView;
 
         public ViewHolder(View view) {
             super(view);
             this.mView = view;
+            this.mCardRoot = view.findViewById(R.id.lista_card_root);
+            this.mAccentBar = view.findViewById(R.id.lista_accent_bar);
             this.mNomeView = (TextView) view.findViewById(R.id.nome);
-            this.mInfoView = (TextView) view.findViewById(R.id.info);
-            this.mCompletataView = (ImageView) view.findViewById(R.id.completata);
+            this.mStatusBadge = (TextView) view.findViewById(R.id.lista_status_badge);
+            this.mDateView = (TextView) view.findViewById(R.id.lista_date_text);
+            this.mCountView = (TextView) view.findViewById(R.id.lista_count_text);
         }
     }
 
@@ -54,15 +61,50 @@ public class ListeAdapter extends RecyclerView.Adapter<ListeAdapter.ViewHolder> 
             String nome = holder.mItem.optString("nome", "");
             JSONArray prodottiArr = holder.mItem.optJSONArray("prodotti");
             int numProdotti = prodottiArr != null ? prodottiArr.length() : 0;
+            float totalPieces = 0.0f;
+            if (prodottiArr != null) {
+                for (int i = 0; i < prodottiArr.length(); i++) {
+                    JSONObject prod = prodottiArr.optJSONObject(i);
+                    if (prod != null) {
+                        String rawQ = prod.optString("quantita", "0").replace(',', '.');
+                        if (Utils.isFloat(rawQ)) {
+                            totalPieces = Utils.floatRound(totalPieces + Float.parseFloat(rawQ), 3);
+                        }
+                    }
+                }
+            }
             String dataRaw = holder.mItem.optString("data_creazione", holder.mItem.optString("data", ""));
             String data = Utils.getDateFromStr(dataRaw);
             boolean completata = holder.mItem.optString("completata", holder.mItem.optString("completa", "0")).equals("1");
 
-            holder.mNomeView.setText(nome);
-            holder.mInfoView.setText(this.c.getString(R.string.info_lista, data, numProdotti));
-            holder.mCompletataView.setVisibility(completata ? View.VISIBLE : View.GONE);
+            float density = this.c.getResources().getDisplayMetrics().density;
+            GradientDrawable cardBg = new GradientDrawable();
+            cardBg.setColor(Color.WHITE);
+            cardBg.setCornerRadius(density * 10f);
+            cardBg.setStroke(Math.max(1, (int) density), Color.parseColor("#E2E8F0"));
+            holder.mCardRoot.setBackground(cardBg);
 
-            holder.mView.setOnClickListener(new View.OnClickListener() {
+            GradientDrawable badgeBg = new GradientDrawable();
+            badgeBg.setCornerRadius(density * 10f);
+            if (completata) {
+                holder.mAccentBar.setBackgroundColor(Color.parseColor("#059669"));
+                badgeBg.setColor(Color.parseColor("#D1FAE5"));
+                holder.mStatusBadge.setText("COMPLETATA ✓");
+                holder.mStatusBadge.setTextColor(Color.parseColor("#065F46"));
+            } else {
+                holder.mAccentBar.setBackgroundColor(Color.parseColor("#F59E0B"));
+                badgeBg.setColor(Color.parseColor("#FEF3C7"));
+                holder.mStatusBadge.setText("IN CORSO");
+                holder.mStatusBadge.setTextColor(Color.parseColor("#92400E"));
+            }
+            holder.mStatusBadge.setBackground(badgeBg);
+
+            holder.mNomeView.setText(nome);
+            holder.mDateView.setText(data);
+            String artLbl = numProdotti == 1 ? "1 articolo" : (numProdotti + " articoli");
+            holder.mCountView.setText(artLbl + " · " + Utils.formatQuantity(totalPieces) + " pz");
+
+            holder.mCardRoot.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     if (ListeAdapter.this.mListener != null) {
@@ -70,7 +112,7 @@ public class ListeAdapter extends RecyclerView.Adapter<ListeAdapter.ViewHolder> 
                     }
                 }
             });
-            holder.mView.setOnLongClickListener(new View.OnLongClickListener() {
+            holder.mCardRoot.setOnLongClickListener(new View.OnLongClickListener() {
                 @Override
                 public boolean onLongClick(View v) {
                     if (ListeAdapter.this.mListener != null) {

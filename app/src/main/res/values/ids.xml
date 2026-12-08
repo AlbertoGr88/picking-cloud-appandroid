@@ -39,6 +39,63 @@
     <item name="ordine_status_box" type="id" />
     <item name="ordine_righe_label" type="id" />
     <item name="ordine_pezzi_sub" type="id" />
+    <item name="home_sync_banner" type="id" />
+    <item name="home_sync_title" type="id" />
+    <item name="home_sync_subtitle" type="id" />
+    <item name="home_btn_sync" type="id" />
+    <item name="home_coda_valore" type="id" />
+    <item name="home_coda_progress" type="id" />
+    <item name="home_coda_priorita" type="id" />
+    <item name="home_daily_progress_label" type="id" />
+    <item name="home_daily_progress_bar" type="id" />
+    <item name="home_grid_row_1" type="id" />
+    <item name="home_grid_row_2" type="id" />
+    <item name="home_completati_valore" type="id" />
+    <item name="home_completati_sub" type="id" />
+    <item name="home_completati_progress" type="id" />
+    <item name="home_ubicazioni_valore" type="id" />
+    <item name="home_ubicazioni_progress" type="id" />
+    <item name="home_liste_valore" type="id" />
+    <item name="home_liste_progress" type="id" />
+    <item name="home_box_prodotti" type="id" />
+    <item name="home_kpi_footer" type="id" />
+    <item name="home_operator_name" type="id" />
+    <item name="home_operator_stats" type="id" />
+    <item name="home_app_version" type="id" />
+    <item name="lista_empty_view" type="id" />
+    <item name="lista_card_root" type="id" />
+    <item name="lista_accent_bar" type="id" />
+    <item name="lista_status_badge" type="id" />
+    <item name="lista_date_text" type="id" />
+    <item name="lista_count_text" type="id" />
+    <item name="lista_quick_scan_bar" type="id" />
+    <item name="lista_quick_scan_switch" type="id" />
+    <item name="lista_gesture_hint" type="id" />
+    <item name="prodotti_lista_empty_view" type="id" />
+    <item name="prodotto_lista_card" type="id" />
+    <item name="prodotto_lista_badge" type="id" />
+    <item name="prodotto_lista_qty_box" type="id" />
+    <item name="modal_qty_mode_badge" type="id" />
+    <item name="modal_qty_ubi_badge" type="id" />
+    <item name="modal_qty_title" type="id" />
+    <item name="modal_qty_subtitle" type="id" />
+    <item name="modal_qty_unknown_warn" type="id" />
+    <item name="modal_qty_ean_alert" type="id" />
+    <item name="modal_qty_high_alert" type="id" />
+    <item name="modal_qty_minus" type="id" />
+    <item name="modal_qty_input" type="id" />
+    <item name="modal_qty_plus" type="id" />
+    <item name="modal_qty_add5" type="id" />
+    <item name="modal_qty_add10" type="id" />
+    <item name="modal_qty_add20" type="id" />
+    <item name="modal_qty_reset" type="id" />
+    <item name="modal_qty_cancel" type="id" />
+    <item name="modal_qty_save" type="id" />
+    <item name="colli_add_card" type="id" />
+    <item name="colli_list_container" type="id" />
+    <item name="colli_empty_view" type="id" />
+    <item name="colli_hint_text" type="id" />
+    <item name="colli_note_card" type="id" />
     <item name="IdProdotto" type="id" />
     <item name="Prezzo" type="id" />
     <item name="action_commento_ordine" type="id" />

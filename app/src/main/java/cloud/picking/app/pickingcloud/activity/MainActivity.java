@@ -3,6 +3,8 @@ package cloud.picking.app.pickingcloud.activity;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.support.design.widget.NavigationView;
 import android.support.v4.view.GravityCompat;
@@ -19,13 +21,16 @@ import android.widget.TextView;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import cloud.picking.app.pickingcloud.BuildConfig;
 import cloud.picking.app.pickingcloud.R;
 import cloud.picking.app.pickingcloud.helper.SharedPref;
+import cloud.picking.app.pickingcloud.helper.Utils;
 
 public class MainActivity extends AppCompatActivity implements NavigationView.OnNavigationItemSelectedListener {
     private Context c;
     private NavigationView navigationView;
     private SharedPref sharedPref;
+    private TextView toolbarStatusPill;
     private TextView versionView;
     private TextView welcomeView;
 
@@ -46,6 +51,16 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         setContentView(R.layout.activity_main);
         Toolbar toolbar = (Toolbar) findViewById(R.id.toolbar);
         setSupportActionBar(toolbar);
+        this.toolbarStatusPill = (TextView) findViewById(R.id.toolbar_priorita_tag);
+        if (this.toolbarStatusPill != null) {
+            this.toolbarStatusPill.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    MainActivity.this.startActivity(new Intent(MainActivity.this.c, SyncActivity.class));
+                }
+            });
+            updateConnectionPill();
+        }
 
         DrawerLayout drawer = (DrawerLayout) findViewById(R.id.drawer_layout);
         ActionBarDrawerToggle toggle = new ActionBarDrawerToggle(
@@ -79,7 +94,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                 this.welcomeView.setText(getString(R.string.welcome_label, auth.getString("ui")));
             }
             this.versionView = (TextView) headerView.findViewById(R.id.version_view);
-            this.versionView.setText("Versione App 1.7");
+            this.versionView.setText("Versione App " + BuildConfig.VERSION_NAME);
         } catch (JSONException e) {
             e.printStackTrace();
         }
@@ -143,5 +158,31 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             return true;
         }
         return super.onOptionsItemSelected(item);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        updateConnectionPill();
+    }
+
+    public void updateConnectionPill() {
+        if (this.toolbarStatusPill == null) {
+            return;
+        }
+        boolean online = Utils.isConnected(this.c);
+        float density = getResources().getDisplayMetrics().density;
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(density * 12f);
+        if (online) {
+            bg.setColor(Color.parseColor("#16A34A"));
+            this.toolbarStatusPill.setText("● Online");
+        } else {
+            bg.setColor(Color.parseColor("#DC2626"));
+            this.toolbarStatusPill.setText("○ Offline");
+        }
+        this.toolbarStatusPill.setTextColor(Color.WHITE);
+        this.toolbarStatusPill.setBackground(bg);
+        this.toolbarStatusPill.setVisibility(View.VISIBLE);
     }
 }

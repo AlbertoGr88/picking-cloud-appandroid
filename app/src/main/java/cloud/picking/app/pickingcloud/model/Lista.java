@@ -187,6 +187,18 @@ public class Lista {
         return result;
     }
 
+    public int getCompletedCount() {
+        JSONArray all = getComplete();
+        int count = 0;
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject item = all.optJSONObject(i);
+            if (item != null && "1".equals(item.optString("completata", item.optString("completa", "0")))) {
+                count++;
+            }
+        }
+        return count;
+    }
+
     private int compareDatesDesc(String d1, String d2) {
         String s1 = d1 != null ? d1.trim() : "";
         String s2 = d2 != null ? d2.trim() : "";
@@ -288,13 +300,16 @@ public class Lista {
                 if ("1".equals(source.optString("eliminata", "0"))) {
                     continue;
                 }
+                String completaFlag = source.optString("completata", source.optString("completa", "0"));
+                if (!"1".equals(completaFlag)) {
+                    continue;
+                }
                 JSONObject copy = new JSONObject(source.toString());
                 if (!copy.has("key") || copy.optString("key", "").isEmpty()) {
                     copy.put("key", key);
                 }
-                String completaFlag = copy.optString("completata", copy.optString("completa", "0"));
-                copy.put("completata", completaFlag);
-                copy.put("completa", completaFlag);
+                copy.put("completata", "1");
+                copy.put("completa", "1");
 
                 String dataVal = copy.optString("data_creazione", copy.optString("data", ""));
                 if (!dataVal.isEmpty()) {
@@ -364,7 +379,54 @@ public class Lista {
     }
 
     public boolean svuotaComplete() {
-        return saveAll(new JSONObject());
+        return mergeAfterSync(null);
+    }
+
+    /**
+     * Dopo una sincronizzazione col server: rimuove solo le liste completate/eliminate
+     * e mantiene intatte tutte le liste locali ancora in corso (completata != "1"),
+     * integrando eventuali liste restituite dal server.
+     */
+    public boolean mergeAfterSync(JSONObject serverListe) {
+        if (liste == null) {
+            load();
+        }
+        JSONObject merged = new JSONObject();
+        if (serverListe != null) {
+            Iterator<String> sKeys = serverListe.keys();
+            while (sKeys.hasNext()) {
+                String k = sKeys.next();
+                try {
+                    Object val = serverListe.get(k);
+                    if (val instanceof JSONObject) {
+                        merged.put(k, val);
+                    }
+                } catch (JSONException e) {
+                    e.printStackTrace();
+                }
+            }
+        }
+        if (liste != null) {
+            Iterator<String> lKeys = liste.keys();
+            while (lKeys.hasNext()) {
+                String k = lKeys.next();
+                try {
+                    Object val = liste.get(k);
+                    if (!(val instanceof JSONObject)) {
+                        continue;
+                    }
+                    JSONObject item = (JSONObject) val;
+                    boolean eliminata = "1".equals(item.optString("eliminata", "0"));
+                    boolean completata = "1".equals(item.optString("completata", item.optString("completa", "0")));
+                    if (!eliminata && !completata) {
+                        merged.put(k, item);
+                    }
+                } catch (JSONException e) {
+                    e.printStackTrace();
+                }
+            }
+        }
+        return saveAll(merged);
     }
 
     public JSONObject saveNew(String nome) {
