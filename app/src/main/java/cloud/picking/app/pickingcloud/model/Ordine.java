@@ -6,6 +6,9 @@ import org.json.JSONObject;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
 
 import cloud.picking.app.pickingcloud.helper.SharedPref;
 import cloud.picking.app.pickingcloud.helper.UpdatesTracker;
@@ -67,9 +70,9 @@ public class Ordine {
                     }
                     ordine.put("prodotti", prd);
                     ordine.put("updated", "1");
-                    if (allLinesCompleted) {
-                        ordine.put("StatoOrdine", "1");
-                    } else {
+                    // L'ordine passa a StatoOrdine = "1" solo con chiudiOrdine();
+                    // se era già chiuso resta "1", altrimenti durante il picking resta in coda ("0").
+                    if (!"1".equals(ordine.optString("StatoOrdine", "0"))) {
                         ordine.put("StatoOrdine", "0");
                     }
                     ordini.put(i, ordine);
@@ -261,21 +264,84 @@ public class Ordine {
         return result;
     }
 
+    public boolean getDaSincronizzareRemove(ArrayList<String> idOrdini) {
+        if (idOrdini == null || idOrdini.isEmpty()) {
+            return false;
+        }
+        if (ordini == null) {
+            load();
+        }
+        JSONArray filtered = new JSONArray();
+        boolean removed = false;
+        for (int i = 0; i < ordini.length(); i++) {
+            try {
+                JSONObject item = ordini.getJSONObject(i);
+                String ido = item.optString("ido", "");
+                String stato = item.has("StatoOrdine") ? item.optString("StatoOrdine", "0") : item.optString("cmp", "0");
+                if (idOrdini.contains(ido) && "1".equals(stato)) {
+                    removed = true;
+                } else {
+                    filtered.put(item);
+                }
+            } catch (JSONException e) {
+                e.printStackTrace();
+            }
+        }
+        if (removed) {
+            ordini = filtered;
+            try {
+                UpdatesTracker.needToRefreshOrdiniActivity();
+                Utils.writeToFile(getPath(), ordini.toString());
+            } catch (IOException e) {
+                e.printStackTrace();
+            }
+        }
+        return removed;
+    }
+
     public String getPath() {
         return this.sharedPref.getFolderDir() + FILE_NAME;
     }
 
     public JSONArray getProdottiByIdOrdini(ArrayList<String> idOrdini) {
+        return getProdottiByIdOrdini(idOrdini, false);
+    }
+
+    public JSONArray getProdottiRaggruppatiByIdOrdini(ArrayList<String> idOrdini) {
+        return getProdottiByIdOrdini(idOrdini, true);
+    }
+
+    private JSONArray getProdottiByIdOrdini(ArrayList<String> idOrdini, boolean raggruppa) {
         if (ordini == null) {
             load();
         }
         JSONArray ordiniSelezionati = getByNumero(idOrdini);
+        List<JSONObject> ordiniList = new ArrayList<>();
+        for (int i = 0; i < ordiniSelezionati.length(); i++) {
+            JSONObject o = ordiniSelezionati.optJSONObject(i);
+            if (o != null) {
+                ordiniList.add(o);
+            }
+        }
+        // Ordina gli ordini selezionati per priorità decrescente (10..1, poi 0=senza priorità)
+        Collections.sort(ordiniList, new Comparator<JSONObject>() {
+            @Override
+            public int compare(JSONObject a, JSONObject b) {
+                return Integer.compare(Utils.getOrderPriorityValue(b), Utils.getOrderPriorityValue(a));
+            }
+        });
+
         Prodotto prodottoModel = new Prodotto(this.sharedPref);
         JSONArray result = new JSONArray();
         try {
-            if (ordiniSelezionati.length() > 1) {
-                for (int i = 0; i < ordiniSelezionati.length(); i++) {
-                    JSONObject ordObj = ordiniSelezionati.getJSONObject(i);
+            if (raggruppa && ordiniList.size() > 1) {
+                for (int i = 0; i < ordiniList.size(); i++) {
+                    JSONObject ordObj = ordiniList.get(i);
+                    String ordIdo = ordObj.optString("ido", "");
+                    String ordNum = ordObj.optString("IdOrdine", ordIdo);
+                    String ordPrio = Utils.getOrderPriorityDisplayLabel(ordObj);
+                    String ordColor = ordObj.optString("PrioritaColore", "");
+                    String ordCustomer = ordObj.optString("DeliveryName", ordObj.optString("dnm", ""));
                     JSONArray prd = ordObj.has("prodotti") ? ordObj.optJSONArray("prodotti") : ordObj.optJSONArray("prd");
                     if (prd == null) {
                         continue;
@@ -283,50 +349,95 @@ public class Ordine {
                     for (int j = 0; j < prd.length(); j++) {
                         JSONObject sourceLine = prd.getJSONObject(j);
                         JSONObject lineCopy = new JSONObject(sourceLine.toString());
+                        float q = Utils.floatRound(Float.parseFloat(lineCopy.optString("Qty", "0").replace(',', '.')), 3);
+                        float s = Utils.floatRound(Float.parseFloat(lineCopy.optString("Scannerizzato", "0").replace(',', '.')), 3);
+
+                        JSONObject splitEntry = new JSONObject();
+                        splitEntry.put("ido", ordIdo);
+                        splitEntry.put("IdOrdine", ordNum);
+                        splitEntry.put("PrioritaLabel", ordPrio);
+                        splitEntry.put("PrioritaColore", ordColor);
+                        splitEntry.put("DeliveryName", ordCustomer);
+                        splitEntry.put("Qty", String.valueOf(q));
+                        splitEntry.put("Scannerizzato", String.valueOf(s));
+
                         int existingIdx = indexProdottoInArray(lineCopy, result);
                         if (existingIdx >= 0) {
                             JSONObject existing = result.getJSONObject(existingIdx);
                             float q1 = Float.parseFloat(existing.optString("Qty", "0").replace(',', '.'));
-                            float q2 = Float.parseFloat(lineCopy.optString("Qty", "0").replace(',', '.'));
-                            existing.put("Qty", String.valueOf(Utils.floatRound(q1 + q2, 3)));
+                            existing.put("Qty", String.valueOf(Utils.floatRound(q1 + q, 3)));
 
                             float s1 = Float.parseFloat(existing.optString("Scannerizzato", "0").replace(',', '.'));
-                            float s2 = Float.parseFloat(lineCopy.optString("Scannerizzato", "0").replace(',', '.'));
-                            existing.put("Scannerizzato", String.valueOf(Utils.floatRound(s1 + s2, 3)));
+                            existing.put("Scannerizzato", String.valueOf(Utils.floatRound(s1 + s, 3)));
+
+                            String existingNotes = existing.optString("notes", "").trim();
+                            String lineNotes = lineCopy.optString("notes", lineCopy.optString("Notes", "")).trim();
+                            if (!lineNotes.isEmpty() && !existingNotes.contains(lineNotes)) {
+                                existing.put("notes", existingNotes.isEmpty() ? lineNotes : (existingNotes + " | " + lineNotes));
+                            }
+
+                            JSONArray breakdown = existing.optJSONArray("ordini_breakdown");
+                            if (breakdown == null) {
+                                breakdown = new JSONArray();
+                            }
+                            breakdown.put(splitEntry);
+                            existing.put("ordini_breakdown", breakdown);
                             result.put(existingIdx, existing);
                         } else {
-                            float q = Float.parseFloat(lineCopy.optString("Qty", "0").replace(',', '.'));
-                            float s = Float.parseFloat(lineCopy.optString("Scannerizzato", "0").replace(',', '.'));
-                            lineCopy.put("Qty", String.valueOf(Utils.floatRound(q, 3)));
-                            lineCopy.put("Scannerizzato", String.valueOf(Utils.floatRound(s, 3)));
+                            lineCopy.put("Qty", String.valueOf(q));
+                            lineCopy.put("Scannerizzato", String.valueOf(s));
+                            JSONArray breakdown = new JSONArray();
+                            breakdown.put(splitEntry);
+                            lineCopy.put("ordini_breakdown", breakdown);
                             result.put(lineCopy);
                         }
                     }
                 }
-            } else if (ordiniSelezionati.length() > 0) {
-                JSONObject ordObj = ordiniSelezionati.getJSONObject(0);
-                JSONArray prd = ordObj.has("prodotti") ? ordObj.optJSONArray("prodotti") : ordObj.optJSONArray("prd");
-                if (prd == null) {
-                    prd = new JSONArray();
-                }
-                for (int j = 0; j < prd.length(); j++) {
-                    JSONObject lineCopy = new JSONObject(prd.getJSONObject(j).toString());
-                    float q = Float.parseFloat(lineCopy.optString("Qty", "0").replace(',', '.'));
-                    float s = Float.parseFloat(lineCopy.optString("Scannerizzato", "0").replace(',', '.'));
-                    lineCopy.put("Qty", String.valueOf(Utils.floatRound(q, 3)));
-                    lineCopy.put("Scannerizzato", String.valueOf(Utils.floatRound(s, 3)));
-                    result.put(lineCopy);
+            } else if (!ordiniList.isEmpty()) {
+                for (int i = 0; i < ordiniList.size(); i++) {
+                    JSONObject ordObj = ordiniList.get(i);
+                    String ordIdo = ordObj.optString("ido", "");
+                    String ordNum = ordObj.optString("IdOrdine", ordIdo);
+                    String ordPrio = Utils.getOrderPriorityDisplayLabel(ordObj);
+                    String ordColor = ordObj.optString("PrioritaColore", "");
+                    String ordCustomer = ordObj.optString("DeliveryName", ordObj.optString("dnm", ""));
+                    JSONArray prd = ordObj.has("prodotti") ? ordObj.optJSONArray("prodotti") : ordObj.optJSONArray("prd");
+                    if (prd == null) {
+                        continue;
+                    }
+                    for (int j = 0; j < prd.length(); j++) {
+                        JSONObject lineCopy = new JSONObject(prd.getJSONObject(j).toString());
+                        lineCopy.put("ido", ordIdo);
+                        lineCopy.put("IdOrdine", ordNum);
+                        lineCopy.put("PrioritaLabel", ordPrio);
+                        lineCopy.put("PrioritaColore", ordColor);
+                        lineCopy.put("DeliveryName", ordCustomer);
+                        float q = Utils.floatRound(Float.parseFloat(lineCopy.optString("Qty", "0").replace(',', '.')), 3);
+                        float s = Utils.floatRound(Float.parseFloat(lineCopy.optString("Scannerizzato", "0").replace(',', '.')), 3);
+                        lineCopy.put("Qty", String.valueOf(q));
+                        lineCopy.put("Scannerizzato", String.valueOf(s));
+                        result.put(lineCopy);
+                    }
                 }
             }
 
+            List<JSONObject> enrichedLines = new ArrayList<>();
             for (int i = 0; i < result.length(); i++) {
                 JSONObject item = result.getJSONObject(i);
                 JSONObject anagrafica = prodottoModel.getByIdProdotto(item.has("pid") ? item.optString("pid", "") : item.optString("IdProdotto", ""));
                 if (anagrafica != null) {
-                    item.put("pde", anagrafica.optString("pde", ""));
-                    item.put("pub", anagrafica.optString("pub", ""));
+                    if (item.optString("pde", "").isEmpty()) {
+                        item.put("pde", anagrafica.optString("pde", ""));
+                    }
+                    if (item.optString("pub", "").isEmpty()) {
+                        item.put("pub", anagrafica.optString("pub", ""));
+                    }
                     JSONArray codes = anagrafica.optJSONArray("codes");
-                    item.put("codes", codes != null ? codes : new JSONArray());
+                    if (codes != null && codes.length() > 0) {
+                        item.put("codes", codes);
+                    } else if (!item.has("codes")) {
+                        item.put("codes", new JSONArray());
+                    }
                 } else {
                     if (!item.has("pde")) {
                         item.put("pde", "");
@@ -338,8 +449,32 @@ public class Ordine {
                         item.put("codes", new JSONArray());
                     }
                 }
-                result.put(i, item);
+                enrichedLines.add(item);
             }
+
+            // Se ci sono più ordini selezionati, ordina globalmente per ubicazione (pub) e poi codice prodotto (pid)
+            if (ordiniList.size() > 1) {
+                Collections.sort(enrichedLines, new Comparator<JSONObject>() {
+                    @Override
+                    public int compare(JSONObject a, JSONObject b) {
+                        String pubA = a.optString("pub", "").trim();
+                        String pubB = b.optString("pub", "").trim();
+                        int cmpPub = pubA.compareToIgnoreCase(pubB);
+                        if (cmpPub != 0) {
+                            return cmpPub;
+                        }
+                        String pidA = a.optString("pid", a.optString("IdProdotto", ""));
+                        String pidB = b.optString("pid", b.optString("IdProdotto", ""));
+                        return pidA.compareToIgnoreCase(pidB);
+                    }
+                });
+            }
+
+            JSONArray sortedResult = new JSONArray();
+            for (int i = 0; i < enrichedLines.size(); i++) {
+                sortedResult.put(enrichedLines.get(i));
+            }
+            return sortedResult;
         } catch (JSONException e) {
             e.printStackTrace();
         }
@@ -366,8 +501,151 @@ public class Ordine {
         return getById(idOrdine);
     }
 
-    public JSONArray getProdottiRaggruppatiByIdOrdini(ArrayList<String> idOrdini) {
-        return getProdottiByIdOrdini(idOrdini);
+    /**
+     * Verifica se almeno uno degli ordini selezionati ha già una o più righe con quantità prelevata > 0.
+     */
+    public boolean hasAnyScannedLine(ArrayList<String> idOrdini) {
+        if (idOrdini == null || idOrdini.isEmpty()) {
+            return false;
+        }
+        if (ordini == null) {
+            load();
+        }
+        JSONArray ordiniSelezionati = getByNumero(idOrdini);
+        for (int i = 0; i < ordiniSelezionati.length(); i++) {
+            JSONObject ordObj = ordiniSelezionati.optJSONObject(i);
+            if (ordObj == null) {
+                continue;
+            }
+            JSONArray prd = ordObj.has("prodotti") ? ordObj.optJSONArray("prodotti") : ordObj.optJSONArray("prd");
+            if (prd == null) {
+                continue;
+            }
+            for (int j = 0; j < prd.length(); j++) {
+                JSONObject riga = prd.optJSONObject(j);
+                if (riga == null) {
+                    continue;
+                }
+                String cleanScan = riga.optString("Scannerizzato", "0").replace(',', '.');
+                float scan = Utils.isFloat(cleanScan) ? Utils.floatRound(Float.parseFloat(cleanScan), 3) : 0.0f;
+                if (scan > 0.0f) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Aggiorna la quantità prelevata per un prodotto su più ordini raggruppati,
+     * distribuendo la quantità totale scansionata in sequenza sulle righe degli ordini selezionati.
+     */
+    public boolean setProdottoScannerizzatoRaggruppato(ArrayList<String> idOrdini, String idRigaFallback, String scannerizzatoTotale, String forzaScan) {
+        if (idOrdini == null || idOrdini.isEmpty()) {
+            return false;
+        }
+        if (ordini == null) {
+            load();
+        }
+        String targetPid = "";
+        for (int i = 0; i < ordini.length(); i++) {
+            JSONObject ordObj = ordini.optJSONObject(i);
+            if (ordObj == null || !idOrdini.contains(ordObj.optString("ido", ""))) {
+                continue;
+            }
+            JSONArray prd = ordObj.has("prodotti") ? ordObj.optJSONArray("prodotti") : ordObj.optJSONArray("prd");
+            if (prd == null) {
+                continue;
+            }
+            for (int j = 0; j < prd.length(); j++) {
+                JSONObject riga = prd.optJSONObject(j);
+                if (riga == null) {
+                    continue;
+                }
+                String rId = riga.has("IdRigaOrdine") ? riga.optString("IdRigaOrdine", "") : riga.optString("IdRiga", "");
+                if (rId.equals(idRigaFallback)) {
+                    targetPid = riga.has("pid") ? riga.optString("pid", "") : riga.optString("IdProdotto", "");
+                    break;
+                }
+            }
+            if (!targetPid.isEmpty()) {
+                break;
+            }
+        }
+        if (targetPid.isEmpty()) {
+            return aggiornaOrdine(idOrdini.get(0), idRigaFallback, scannerizzatoTotale, forzaScan);
+        }
+
+        String cleanScan = scannerizzatoTotale != null ? scannerizzatoTotale.replace(',', '.') : "0";
+        float remainingToAssign = Utils.isFloat(cleanScan) ? Utils.floatRound(Float.parseFloat(cleanScan), 3) : 0.0f;
+        boolean updated = false;
+
+        // Ordina gli idOrdini per priorità decrescente così lo smistamento assegna prima ai più urgenti
+        List<String> sortedIdOrdini = new ArrayList<>(idOrdini);
+        Collections.sort(sortedIdOrdini, new Comparator<String>() {
+            @Override
+            public int compare(String idoA, String idoB) {
+                JSONObject oA = getById(idoA);
+                JSONObject oB = getById(idoB);
+                return Integer.compare(Utils.getOrderPriorityValue(oB), Utils.getOrderPriorityValue(oA));
+            }
+        });
+
+        for (int idx = 0; idx < sortedIdOrdini.size(); idx++) {
+            String currentIdo = sortedIdOrdini.get(idx);
+            for (int i = 0; i < ordini.length(); i++) {
+                try {
+                    JSONObject ordine = ordini.getJSONObject(i);
+                    if (!ordine.optString("ido", "").equals(currentIdo)) {
+                        continue;
+                    }
+                    JSONArray prd = ordine.has("prodotti") ? ordine.optJSONArray("prodotti") : ordine.optJSONArray("prd");
+                    if (prd == null) {
+                        prd = new JSONArray();
+                    }
+                    boolean orderModified = false;
+                    for (int j = 0; j < prd.length(); j++) {
+                        JSONObject riga = prd.getJSONObject(j);
+                        String rigaPid = riga.has("pid") ? riga.optString("pid", "") : riga.optString("IdProdotto", "");
+                        float qty = Float.parseFloat(riga.optString("Qty", "0").replace(',', '.'));
+                        qty = Utils.floatRound(qty, 3);
+                        if (rigaPid.equals(targetPid)) {
+                            float assigned = Math.min(qty, Math.max(0.0f, remainingToAssign));
+                            assigned = Utils.floatRound(assigned, 3);
+                            remainingToAssign = Utils.floatRound(Math.max(0.0f, remainingToAssign - assigned), 3);
+                            riga.put("Scannerizzato", String.valueOf(assigned));
+                            riga.put("updated", "1");
+                            if (forzaScan != null && !forzaScan.isEmpty()) {
+                                riga.put("forza_scan", forzaScan);
+                            }
+                            prd.put(j, riga);
+                            orderModified = true;
+                        }
+                    }
+                    if (orderModified) {
+                        ordine.put("prodotti", prd);
+                        ordine.put("updated", "1");
+                        // In presa multipla l'ordine resta sempre in coda ("0") per il successivo packing
+                        if (!"1".equals(ordine.optString("StatoOrdine", "0"))) {
+                            ordine.put("StatoOrdine", "0");
+                        }
+                        ordini.put(i, ordine);
+                        updated = true;
+                    }
+                } catch (JSONException e) {
+                    e.printStackTrace();
+                }
+            }
+        }
+        if (updated) {
+            try {
+                UpdatesTracker.refreshOrdiniActivity();
+                Utils.writeToFile(getPath(), ordini.toString());
+            } catch (IOException e) {
+                e.printStackTrace();
+            }
+        }
+        return updated;
     }
 
     public boolean setModalitaPrelievo(ArrayList<String> idOrdini, int modalita) {

@@ -25,6 +25,10 @@ public class SharedPref {
     public static final String SESSION_NAME = "picking_cloud_web_api";
     public static final String SOFT_KEYBOARD = "keyboard";
     public static final String SOUND_ON_ERROR = "sound_on_error";
+    public static final String UNSAVED_QTY_ACTION = "unsaved_qty_action";
+    public static final String UNSAVED_QTY_ASK = "ask";
+    public static final String UNSAVED_QTY_SAVE = "save";
+    public static final String UNSAVED_QTY_DISCARD = "discard";
     public static final String isFirstSyncPerformed = "isFirstSyncPerformed";
 
     private SharedPreferences authSharedPreferences = null;
@@ -222,6 +226,14 @@ public class SharedPref {
 
     public boolean isSoundOnError() {
         return isSoundOnErrorEnabled();
+    }
+
+    public String getUnsavedQtyAction() {
+        String value = getAuthPrefs().getString(UNSAVED_QTY_ACTION, UNSAVED_QTY_ASK);
+        if (UNSAVED_QTY_SAVE.equals(value) || UNSAVED_QTY_DISCARD.equals(value)) {
+            return value;
+        }
+        return UNSAVED_QTY_ASK;
     }
 
     public boolean hasColliUpdated() {

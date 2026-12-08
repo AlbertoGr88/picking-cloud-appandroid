@@ -77,8 +77,6 @@ public class PickingActivity extends AppCompatActivity implements ProdottiOrdine
     private Toolbar toolbar;
     private TextView toolbarPrioritaTag;
     private JSONObject highestPriorityOrdine = null;
-    private String prioritaSubtitlePrefix = "";
-    private String lastBaseSubtitle = "";
 
     private class AggiornaModalitaPrelievo extends AsyncTask<String, Void, Boolean> {
         private AggiornaModalitaPrelievo() {
@@ -104,7 +102,10 @@ public class PickingActivity extends AppCompatActivity implements ProdottiOrdine
     }
 
     private class AggiornaOrdine extends AsyncTask<String, Void, Boolean> {
-        private AggiornaOrdine() {
+        private final Runnable onAfterSave;
+
+        private AggiornaOrdine(Runnable onAfterSave) {
+            this.onAfterSave = onAfterSave;
         }
 
         @Override
@@ -115,8 +116,16 @@ public class PickingActivity extends AppCompatActivity implements ProdottiOrdine
 
         @Override
         protected Boolean doInBackground(String... params) {
-            boolean saved = PickingActivity.this.ordineModel.setProdottoScannerizzato(
-                    params[0], params[1], params[2], params[3]);
+            boolean saved;
+            if (PickingActivity.this.modalitaPrelievo == RAGGRUPPA_PRODOTTI
+                    && PickingActivity.this.idOrdini != null
+                    && PickingActivity.this.idOrdini.size() > 1) {
+                saved = PickingActivity.this.ordineModel.setProdottoScannerizzatoRaggruppato(
+                        PickingActivity.this.idOrdini, params[1], params[2], params[3]);
+            } else {
+                saved = PickingActivity.this.ordineModel.setProdottoScannerizzato(
+                        params[0], params[1], params[2], params[3]);
+            }
             if (saved) {
                 UpdatesTracker.needToRefreshOrdiniActivity();
                 if (PickingActivity.this.modalitaPrelievo == RAGGRUPPA_PRODOTTI) {
@@ -156,24 +165,38 @@ public class PickingActivity extends AppCompatActivity implements ProdottiOrdine
         protected void onPostExecute(Boolean result) {
             super.onPostExecute(result);
             PickingActivity.this.showProgress(false);
-            if (!Boolean.TRUE.equals(result)) {
+            boolean success = Boolean.TRUE.equals(result);
+            PickProdottoFragment activePick = PickingActivity.this.getActivePickProdottoFragment();
+            if (activePick != null) {
+                activePick.onSaveFinished(success);
+            }
+            if (!success) {
                 Utils.showToast(PickingActivity.this.c, "Errore durante il salvataggio delle modifiche");
                 return;
             }
             UpdatesTracker.refreshOrdiniActivity();
+            if (this.onAfterSave != null) {
+                Utils.showToast(PickingActivity.this.c, "Quantità salvata");
+                this.onAfterSave.run();
+                return;
+            }
             if (PickingActivity.this.isOrdineCompletato()) {
-                new AlertDialog.Builder(PickingActivity.this.c)
-                        .setTitle("Ordine Completato")
-                        .setMessage("Tutti gli articoli sono stati prelevati. Vuoi procedere alla Chiusura Ordine?")
-                        .setNegativeButton(android.R.string.no, null)
-                        .setPositiveButton(android.R.string.yes, new DialogInterface.OnClickListener() {
-                            @Override
-                            public void onClick(DialogInterface dialog, int which) {
-                                PickingActivity.this.caricaCompletaOrdineFragment();
-                            }
-                        })
-                        .create()
-                        .show();
+                if (PickingActivity.this.idOrdini != null && PickingActivity.this.idOrdini.size() > 1) {
+                    PickingActivity.this.mostraFinePrelievoMultiploDialog();
+                } else {
+                    new AlertDialog.Builder(PickingActivity.this.c)
+                            .setTitle("Ordine Completato")
+                            .setMessage("Tutti gli articoli sono stati prelevati. Vuoi procedere alla Chiusura Ordine?")
+                            .setNegativeButton(android.R.string.no, null)
+                            .setPositiveButton(android.R.string.yes, new DialogInterface.OnClickListener() {
+                                @Override
+                                public void onClick(DialogInterface dialog, int which) {
+                                    PickingActivity.this.caricaCompletaOrdineFragment();
+                                }
+                            })
+                            .create()
+                            .show();
+                }
                 return;
             }
             Utils.showToast(PickingActivity.this.c, "Quantità salvata");
@@ -220,8 +243,6 @@ public class PickingActivity extends AppCompatActivity implements ProdottiOrdine
                 }
             }
             PickingActivity.this.highestPriorityOrdine = bestPrioOrdine;
-            String prioLabel = Utils.getOrderPriorityDisplayLabel(bestPrioOrdine);
-            PickingActivity.this.prioritaSubtitlePrefix = !prioLabel.isEmpty() ? ("Priorità: " + prioLabel) : "";
             if (PickingActivity.this.modalitaPrelievo == RAGGRUPPA_PRODOTTI) {
                 PickingActivity.this.prodotti = PickingActivity.this.ordineModel.getProdottiRaggruppatiByIdOrdini(params[0]);
             } else {
@@ -259,9 +280,6 @@ public class PickingActivity extends AppCompatActivity implements ProdottiOrdine
         protected void onPostExecute(Boolean result) {
             super.onPostExecute(result);
             Utils.bindPrioritaBadge(PickingActivity.this.toolbarPrioritaTag, PickingActivity.this.highestPriorityOrdine);
-            if (!PickingActivity.this.lastBaseSubtitle.isEmpty()) {
-                PickingActivity.this.updateHeaderSubtitle(PickingActivity.this.lastBaseSubtitle);
-            }
             PickingActivity.this.caricaProdottiOrdineFragment();
             PickingActivity.this.showProgress(false);
         }
@@ -349,24 +367,79 @@ public class PickingActivity extends AppCompatActivity implements ProdottiOrdine
     }
 
     private void sync() {
-        File ordiniFile = new File(this.sharedPref.getFolderDir() + File.separator + "ordini.json");
-        File daRiassortireFile = new File(this.sharedPref.getFolderDir() + File.separator + "da_riassortire.json");
-        File ubicazioniTempFile = new File(this.sharedPref.getFolderDir() + File.separator + "ubicazioni_temporanee.json");
-        File listeFile = new File(this.sharedPref.getFolderDir() + File.separator + "liste.json");
-        File colliFile = new File(this.sharedPref.getFolderDir() + File.separator + "colli.json");
+        if (!Utils.isConnected(this.c)) {
+            Utils.showToast(this.c, R.string.errore_sincronizzazione_ordine, 1);
+            showProgress(false);
+            finish();
+            return;
+        }
+
+        final ArrayList<String> syncedOrderIds = new ArrayList<>();
+        JSONObject payload = new JSONObject();
+        try {
+            JSONArray anagrafiche = new JSONArray();
+            this.ordineModel.load();
+            JSONArray ordiniDaInviare = this.ordineModel.getDaSincronizzare();
+            JSONObject batchColli = new JSONObject();
+            this.colloModel.load();
+            JSONObject allColli = this.colloModel.get();
+            for (int i = 0; i < ordiniDaInviare.length(); i++) {
+                JSONObject ordObj = ordiniDaInviare.optJSONObject(i);
+                if (ordObj != null) {
+                    String ido = ordObj.optString("ido", "");
+                    if (!ido.isEmpty()) {
+                        syncedOrderIds.add(ido);
+                        if (allColli != null && allColli.has(ido)) {
+                            batchColli.put(ido, allColli.get(ido));
+                        }
+                    }
+                }
+            }
+            payload.put("ordini", ordiniDaInviare);
+            payload.put("colli", batchColli);
+            anagrafiche.put("ordini");
+
+            DaRiassortire daRiassortireSync = new DaRiassortire(this.sharedPref);
+            daRiassortireSync.load();
+            payload.put("da_riassortire", daRiassortireSync.get());
+            anagrafiche.put("da_riassortire");
+
+            UbicazioneTemporanea ubiTempSync = new UbicazioneTemporanea(this.sharedPref);
+            ubiTempSync.load();
+            payload.put("ubicazioni_temporanee", ubiTempSync.getForSync());
+            anagrafiche.put("ubicazioni");
+
+            Lista listeSync = new Lista(this.sharedPref);
+            listeSync.load();
+            payload.put("liste", listeSync.getForSync());
+            anagrafiche.put("liste");
+
+            payload.put("anagrafiche", anagrafiche);
+        } catch (JSONException e) {
+            e.printStackTrace();
+        }
 
         Ajax req = new Ajax(this.c, Api.sync(), new Ajax.Callback() {
             @Override
             public void onResponse(JSONObject response) {
                 try {
-                    if (response.getBoolean("response")) {
-                        PickingActivity.this.sharedPref.lastSync(
-                                DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM).format(new Date()));
+                    if (response.optBoolean("response", false)) {
+                        String lastSync = response.optString("ultima_sincronizzazione", "");
+                        if (!lastSync.isEmpty()) {
+                            PickingActivity.this.sharedPref.lastSync(lastSync);
+                        } else {
+                            PickingActivity.this.sharedPref.lastSync(
+                                    DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM).format(new Date()));
+                        }
+                        PickingActivity.this.ordineModel.getDaSincronizzareRemove(syncedOrderIds);
+                        PickingActivity.this.sharedPref.setColliUpdated(false);
                         new UbicazioneTemporanea(PickingActivity.this.sharedPref).svuota();
                         new Lista(PickingActivity.this.sharedPref).svuotaComplete();
+                        Utils.showToast(PickingActivity.this.c, R.string.ordine_sincronizzato);
+                    } else {
+                        Utils.showToast(PickingActivity.this.c, R.string.errore_sincronizzazione_ordine, 1);
                     }
-                    Utils.showToast(PickingActivity.this.c, R.string.ordine_sincronizzato);
-                } catch (JSONException e) {
+                } catch (Exception e) {
                     e.printStackTrace();
                 }
                 PickingActivity.this.showProgress(false);
@@ -383,14 +456,10 @@ public class PickingActivity extends AppCompatActivity implements ProdottiOrdine
                 PickingActivity.this.showProgress(false);
                 PickingActivity.this.finish();
             }
-        }, new HashMap<String, String>(), 1);
+        });
 
-        req.setRetryPolicy(new DefaultRetryPolicy(0, -1, 1.0f));
-        req.addFile("ordini", ordiniFile.getPath());
-        req.addFile("da_riassortire", daRiassortireFile.getPath());
-        req.addFile("ubicazioni_temporanee", ubicazioniTempFile.getPath());
-        req.addFile("liste", listeFile.getPath());
-        req.addFile("colli", colliFile.getPath());
+        req.addStringParam("json", payload.toString());
+        req.setRetryPolicy(new DefaultRetryPolicy(10000, 0, 1.0f));
         req.setShouldCache(false);
         VolleyController.getInstance(this.c).addToRequestQueue(req);
     }
@@ -400,7 +469,19 @@ public class PickingActivity extends AppCompatActivity implements ProdottiOrdine
     }
 
     public void aggiornaOrdine(String idOrdine, String idRiga, String scannerizzato, String forzaScan) {
-        new AggiornaOrdine().execute(idOrdine, idRiga, scannerizzato, forzaScan);
+        aggiornaOrdine(idOrdine, idRiga, scannerizzato, forzaScan, null);
+    }
+
+    public void aggiornaOrdine(String idOrdine, String idRiga, String scannerizzato, String forzaScan, Runnable onAfterSave) {
+        new AggiornaOrdine(onAfterSave).execute(idOrdine, idRiga, scannerizzato, forzaScan);
+    }
+
+    private PickProdottoFragment getActivePickProdottoFragment() {
+        android.support.v4.app.Fragment current = getSupportFragmentManager().findFragmentByTag(PickProdottoFragment.TAG);
+        if (current instanceof PickProdottoFragment && current.isVisible()) {
+            return (PickProdottoFragment) current;
+        }
+        return null;
     }
 
     private void apriCompletaOrdineFragment() {
@@ -415,6 +496,10 @@ public class PickingActivity extends AppCompatActivity implements ProdottiOrdine
     }
 
     public void caricaCompletaOrdineFragment() {
+        if (this.idOrdini != null && this.idOrdini.size() > 1) {
+            mostraFinePrelievoMultiploDialog();
+            return;
+        }
         StringBuilder mancanoBuilder = new StringBuilder();
         int length = this.prodotti != null ? this.prodotti.length() : 0;
         for (int i = 0; i < length; i++) {
@@ -480,6 +565,85 @@ public class PickingActivity extends AppCompatActivity implements ProdottiOrdine
         return this.idOrdini;
     }
 
+    public ArrayList<JSONObject> getOrdiniObjects() {
+        return this.ordini;
+    }
+
+    private void mostraFinePrelievoMultiploDialog() {
+        this.ordineModel.load();
+        this.ordini.clear();
+        for (int i = 0; i < this.idOrdini.size(); i++) {
+            JSONObject o = this.ordineModel.getByIdOrdine(this.idOrdini.get(i));
+            if (o != null) {
+                this.ordini.add(o);
+            }
+        }
+        boolean allComplete = isOrdineCompletato();
+        StringBuilder sb = new StringBuilder();
+        if (allComplete) {
+            sb.append("Tutti gli articoli sono stati prelevati.<br>");
+        } else {
+            sb.append("Prelievo parziale salvato.<br>");
+        }
+        sb.append("Gli ordini restano <b>in coda</b> con le quantità prelevate pronte per il banco <b>Packing / Take &amp; Ship</b>:<br><br>");
+
+        for (int i = 0; i < this.ordini.size(); i++) {
+            JSONObject ordObj = this.ordini.get(i);
+            if (ordObj == null) {
+                continue;
+            }
+            String num = ordObj.optString("IdOrdine", ordObj.optString("ido", ""));
+            String cliente = ordObj.optString("DeliveryName", ordObj.optString("dnm", ""));
+            String prio = Utils.getOrderPriorityDisplayLabel(ordObj);
+            JSONArray prd = ordObj.has("prodotti") ? ordObj.optJSONArray("prodotti") : ordObj.optJSONArray("prd");
+            int totR = prd != null ? prd.length() : 0;
+            int doneR = 0;
+            if (prd != null) {
+                for (int j = 0; j < prd.length(); j++) {
+                    JSONObject r = prd.optJSONObject(j);
+                    if (r != null) {
+                        float q = Utils.floatRound(Float.parseFloat(r.optString("Qty", "0").replace(',', '.')), 3);
+                        float s = Utils.floatRound(Float.parseFloat(r.optString("Scannerizzato", "0").replace(',', '.')), 3);
+                        if (s >= q && q > 0.0f) {
+                            doneR++;
+                        }
+                    }
+                }
+            }
+            sb.append("• <b>Ordine ").append(num).append("</b>");
+            if (!prio.isEmpty()) {
+                sb.append(" [").append(prio).append("]");
+            }
+            sb.append(": <b>").append(doneR).append("/").append(totR).append(" righe</b>");
+            if (totR > 0 && doneR == totR) {
+                sb.append(" ✓");
+            }
+            if (!cliente.isEmpty()) {
+                sb.append("<br><small>").append(cliente).append("</small>");
+            }
+            sb.append("<br>");
+        }
+
+        new AlertDialog.Builder(this.c)
+                .setTitle(allComplete ? "Prelievo Multiplo Terminato" : "Termina Prelievo Multiplo")
+                .setMessage(Html.fromHtml(sb.toString()))
+                .setNegativeButton("CONTINUA PRELIEVO", null)
+                .setPositiveButton("SALVA E TORNA AGLI ORDINI", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        UpdatesTracker.needToRefreshOrdiniActivity();
+                        if (PickingActivity.this.autoSync && Utils.isConnected(PickingActivity.this.c)) {
+                            PickingActivity.this.showProgress(true);
+                            PickingActivity.this.sync();
+                        } else {
+                            PickingActivity.this.finish();
+                        }
+                    }
+                })
+                .create()
+                .show();
+    }
+
     public JSONArray getProdotti() {
         return this.prodotti;
     }
@@ -520,6 +684,16 @@ public class PickingActivity extends AppCompatActivity implements ProdottiOrdine
                     .create()
                     .show();
         } else {
+            PickProdottoFragment activePick = getActivePickProdottoFragment();
+            if (activePick != null && activePick.hasUnsavedQuantity()) {
+                activePick.handlePendingNavigation(new Runnable() {
+                    @Override
+                    public void run() {
+                        PickingActivity.super.onBackPressed();
+                    }
+                });
+                return;
+            }
             super.onBackPressed();
         }
     }
@@ -562,25 +736,77 @@ public class PickingActivity extends AppCompatActivity implements ProdottiOrdine
                 getSupportActionBar().setTitle(activityTitle);
             }
         }
+        if (this.toolbar != null) {
+            this.toolbar.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    PickingActivity.this.mostraDettagliOrdineDialog();
+                }
+            });
+        }
+        if (this.toolbarPrioritaTag != null) {
+            this.toolbarPrioritaTag.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    PickingActivity.this.mostraDettagliOrdineDialog();
+                }
+            });
+        }
+    }
+
+    public void mostraDettagliOrdineDialog() {
+        if (this.ordini == null || this.ordini.isEmpty()) {
+            return;
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < this.ordini.size(); i++) {
+            JSONObject ordObj = this.ordini.get(i);
+            if (ordObj == null) {
+                continue;
+            }
+            if (i > 0) {
+                sb.append("<br><br>");
+            }
+            String num = ordObj.optString("IdOrdine", ordObj.optString("ido", ""));
+            String cliente = ordObj.optString("DeliveryName", ordObj.optString("dnm", ""));
+            String dataOrd = ordObj.optString("DataConsegna", ordObj.optString("end", ""));
+            String prio = Utils.getOrderPriorityDisplayLabel(ordObj);
+            String commento = ordObj.optString("InternalComment", "").trim();
+            String note = ordObj.optString("Note", "").trim();
+
+            sb.append("<b>Numero ordine:</b> ").append(num);
+            if (!prio.isEmpty()) {
+                sb.append(" &nbsp;<b>[").append(prio).append("]</b>");
+            }
+            if (!cliente.isEmpty()) {
+                sb.append("<br><b>Cliente:</b> ").append(cliente);
+            }
+            if (!dataOrd.isEmpty()) {
+                sb.append("<br><b>Data ordine:</b> ").append(Utils.formatItalianDate(dataOrd));
+            }
+            if (!commento.isEmpty()) {
+                sb.append("<br><b>Commento:</b> ").append(commento);
+            }
+            if (!note.isEmpty()) {
+                sb.append("<br><b>Note:</b> ").append(note);
+            }
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(this.ordini.size() > 1 ? "Informazioni Ordini" : "Informazioni Ordine")
+                .setMessage(Html.fromHtml(sb.toString()))
+                .setPositiveButton(android.R.string.ok, null)
+                .create()
+                .show();
     }
 
     public void updateHeaderSubtitle(String subtitle) {
-        this.lastBaseSubtitle = subtitle != null ? subtitle : "";
-        String fullSubtitle = this.lastBaseSubtitle;
-        if (this.prioritaSubtitlePrefix != null && !this.prioritaSubtitlePrefix.isEmpty()) {
-            if (!fullSubtitle.isEmpty()) {
-                fullSubtitle = this.prioritaSubtitlePrefix + " • " + fullSubtitle;
-            } else {
-                fullSubtitle = this.prioritaSubtitlePrefix;
-            }
-        }
         if (this.toolbar != null && this.toolbar.getParent() instanceof View) {
             ((View) this.toolbar.getParent()).setVisibility(View.VISIBLE);
         }
         if (getSupportActionBar() != null) {
-            getSupportActionBar().setSubtitle(fullSubtitle);
+            getSupportActionBar().setSubtitle(subtitle);
         } else if (this.toolbar != null) {
-            this.toolbar.setSubtitle(fullSubtitle);
+            this.toolbar.setSubtitle(subtitle);
         }
     }
 
@@ -642,6 +868,9 @@ public class PickingActivity extends AppCompatActivity implements ProdottiOrdine
     public boolean onCreateOptionsMenu(Menu menu) {
         getMenuInflater().inflate(R.menu.picking, menu);
         this.actionCompletaOrdine = menu.findItem(R.id.action_completa_ordine);
+        if (this.actionCompletaOrdine != null && this.idOrdini != null && this.idOrdini.size() > 1) {
+            this.actionCompletaOrdine.setTitle("Termina Prelievo");
+        }
         MenuItem actionCommento = menu.findItem(R.id.action_commento_ordine);
         if (actionCommento != null) {
             boolean hasComment = this.commentoOrdine != null
@@ -728,6 +957,16 @@ public class PickingActivity extends AppCompatActivity implements ProdottiOrdine
                     .show();
             return true;
         } else if (id == R.id.action_completa_ordine) {
+            PickProdottoFragment activePick = getActivePickProdottoFragment();
+            if (activePick != null && activePick.hasUnsavedQuantity()) {
+                activePick.handlePendingNavigation(new Runnable() {
+                    @Override
+                    public void run() {
+                        PickingActivity.this.caricaCompletaOrdineFragment();
+                    }
+                });
+                return true;
+            }
             caricaCompletaOrdineFragment();
             return true;
         } else if (id == R.id.action_commento_ordine) {
@@ -745,30 +984,7 @@ public class PickingActivity extends AppCompatActivity implements ProdottiOrdine
             builder.setPositiveButton(android.R.string.ok, null).create().show();
             return true;
         } else if (id == R.id.action_ordini_selezionati) {
-            StringBuilder sb = new StringBuilder();
-            for (int i = 0; i < this.ordini.size(); i++) {
-                JSONObject ordObj = this.ordini.get(i);
-                if (ordObj == null) {
-                    continue;
-                }
-                String num = ordObj.optString("IdOrdine", ordObj.optString("ido", ""));
-                String cliente = ordObj.optString("DeliveryName", ordObj.optString("dnm", ""));
-                String prio = Utils.getOrderPriorityDisplayLabel(ordObj);
-                sb.append("<b>Ordine ").append(num).append("</b>");
-                if (!prio.isEmpty()) {
-                    sb.append(" [").append(prio).append("]");
-                }
-                if (!cliente.isEmpty()) {
-                    sb.append(" - ").append(cliente);
-                }
-                sb.append("<br>");
-            }
-            new AlertDialog.Builder(this)
-                    .setTitle("Ordini selezionati")
-                    .setMessage(Html.fromHtml(sb.toString()))
-                    .setPositiveButton(android.R.string.ok, null)
-                    .create()
-                    .show();
+            mostraDettagliOrdineDialog();
             return true;
         }
         return super.onOptionsItemSelected(item);

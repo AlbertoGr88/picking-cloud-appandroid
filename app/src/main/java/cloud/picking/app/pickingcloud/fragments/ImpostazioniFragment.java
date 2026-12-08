@@ -2,6 +2,7 @@ package cloud.picking.app.pickingcloud.fragments;
 
 import android.os.Bundle;
 import android.preference.EditTextPreference;
+import android.preference.ListPreference;
 import android.preference.Preference;
 import android.preference.PreferenceFragment;
 import android.text.method.DigitsKeyListener;
@@ -48,6 +49,29 @@ public class ImpostazioniFragment extends PreferenceFragment {
                     return false;
                 }
             });
+        }
+
+        Preference unsavedQtyPref = findPreference(SharedPref.UNSAVED_QTY_ACTION);
+        if (unsavedQtyPref instanceof ListPreference) {
+            final ListPreference listPref = (ListPreference) unsavedQtyPref;
+            updateUnsavedQtySummary(listPref, listPref.getValue());
+            listPref.setOnPreferenceChangeListener(new Preference.OnPreferenceChangeListener() {
+                @Override
+                public boolean onPreferenceChange(Preference preference, Object newValue) {
+                    updateUnsavedQtySummary(listPref, newValue != null ? newValue.toString() : SharedPref.UNSAVED_QTY_ASK);
+                    return true;
+                }
+            });
+        }
+    }
+
+    private void updateUnsavedQtySummary(ListPreference pref, String value) {
+        if (SharedPref.UNSAVED_QTY_SAVE.equals(value)) {
+            pref.setSummary("Salva automaticamente la quantità temporanea prima di cambiare prodotto o uscire");
+        } else if (SharedPref.UNSAVED_QTY_DISCARD.equals(value)) {
+            pref.setSummary("Scarta la quantità temporanea senza chiedere conferma");
+        } else {
+            pref.setSummary("Chiedi conferma prima di cambiare prodotto o uscire se c'è una quantità non salvata");
         }
     }
 

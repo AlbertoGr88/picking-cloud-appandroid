@@ -137,6 +137,25 @@ public class Utils {
         }
     }
 
+    /**
+     * Formatta una data ISO (yyyy-MM-dd) nel formato italiano dd-MM-yyyy.
+     */
+    public static String formatItalianDate(String rawDate) {
+        if (rawDate == null) {
+            return "";
+        }
+        String trimmed = rawDate.trim();
+        if (trimmed.isEmpty()) {
+            return "";
+        }
+        String datePart = trimmed.length() >= 10 ? trimmed.substring(0, 10) : trimmed;
+        String[] parts = datePart.split("-");
+        if (parts.length == 3 && parts[0].length() == 4) {
+            return parts[2] + "-" + parts[1] + "-" + parts[0];
+        }
+        return trimmed;
+    }
+
     public static String getLastLocationPath(String path) {
         return path.substring(path.lastIndexOf("/") + 1);
     }

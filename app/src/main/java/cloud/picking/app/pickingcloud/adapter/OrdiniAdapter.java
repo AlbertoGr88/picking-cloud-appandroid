@@ -13,6 +13,7 @@ import android.widget.CheckBox;
 import android.widget.CompoundButton;
 import android.widget.Filter;
 import android.widget.Filterable;
+import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
@@ -53,6 +54,9 @@ public class OrdiniAdapter extends RecyclerView.Adapter<OrdiniAdapter.ViewHolder
         public TextView evasi;
         public TextView idOrdine;
         public TextView prioritaTag;
+        public LinearLayout statusBox;
+        public TextView righeLabel;
+        public TextView pezziSub;
         public ProgressBar progress;
 
         public ViewHolder(View view) {
@@ -62,6 +66,9 @@ public class OrdiniAdapter extends RecyclerView.Adapter<OrdiniAdapter.ViewHolder
             this.deliveryName = (TextView) view.findViewById(R.id.DeliveryName);
             this.dataConsegna = (TextView) view.findViewById(R.id.DataConsegna);
             this.evasi = (TextView) view.findViewById(R.id.evasi);
+            this.statusBox = (LinearLayout) view.findViewById(R.id.ordine_status_box);
+            this.righeLabel = (TextView) view.findViewById(R.id.ordine_righe_label);
+            this.pezziSub = (TextView) view.findViewById(R.id.ordine_pezzi_sub);
             this.checkBox = (CheckBox) view.findViewById(R.id.checkBox);
             this.progress = (ProgressBar) view.findViewById(R.id.orderItemProgress);
             view.setOnClickListener(this);
@@ -253,11 +260,52 @@ public class OrdiniAdapter extends RecyclerView.Adapter<OrdiniAdapter.ViewHolder
 
             Utils.updateOrderProgressBar(holder.progress, totalScan, totalQty);
 
-            holder.idOrdine.setText("N. ORDINE " + idOrdine);
+            holder.idOrdine.setText("ORD. " + idOrdine);
             Utils.bindPrioritaBadge(holder.prioritaTag, ordine);
             holder.deliveryName.setText(deliveryName);
-            holder.dataConsegna.setText("Data consegna: " + dataConsegna);
-            holder.evasi.setText(Utils.formatQuantity(totalScan, totalQty) + " su " + Utils.formatQuantity(totalQty));
+            holder.dataConsegna.setText("Del: " + Utils.formatItalianDate(dataConsegna));
+
+            int numRighe = prd.length();
+            String righeTxt = numRighe == 1 ? "1 RIGA" : (numRighe + " RIGHE");
+            if (holder.righeLabel != null) {
+                holder.righeLabel.setText(righeTxt);
+            }
+            holder.evasi.setText(Utils.formatQuantity(totalScan, totalQty) + " / " + Utils.formatQuantity(totalQty));
+
+            float density = holder.itemView.getResources().getDisplayMetrics().density;
+            boolean isComplete = totalScan >= totalQty && totalQty > 0.0f;
+            boolean isPartial = totalScan > 0.0f && totalScan < totalQty;
+            if (holder.statusBox != null && holder.righeLabel != null && holder.pezziSub != null) {
+                GradientDrawable statusBg = new GradientDrawable();
+                statusBg.setCornerRadius(density * 6);
+                int strokePx = Math.max(1, (int) density);
+                if (isComplete) {
+                    statusBg.setColor(Color.parseColor("#D1FAE5"));
+                    statusBg.setStroke(strokePx, Color.parseColor("#6EE7B7"));
+                    holder.righeLabel.setTextColor(Color.parseColor("#065F46"));
+                    holder.evasi.setTextColor(Color.parseColor("#064E3B"));
+                    holder.pezziSub.setTextColor(Color.parseColor("#047857"));
+                } else if (isPartial) {
+                    statusBg.setColor(Color.parseColor("#FEF3C7"));
+                    statusBg.setStroke(strokePx, Color.parseColor("#FCD34D"));
+                    holder.righeLabel.setTextColor(Color.parseColor("#92400E"));
+                    holder.evasi.setTextColor(Color.parseColor("#78350F"));
+                    holder.pezziSub.setTextColor(Color.parseColor("#B45309"));
+                } else {
+                    statusBg.setColor(Color.parseColor("#F1F5F9"));
+                    statusBg.setStroke(strokePx, Color.parseColor("#E2E8F0"));
+                    holder.righeLabel.setTextColor(Color.parseColor("#64748B"));
+                    holder.evasi.setTextColor(Color.parseColor("#1E293B"));
+                    holder.pezziSub.setTextColor(Color.parseColor("#64748B"));
+                }
+                holder.statusBox.setBackground(statusBg);
+            }
+
+            if (getModalitaPrelievo() && isChecked) {
+                holder.itemView.setBackgroundColor(Color.parseColor("#F0F9FF"));
+            } else {
+                holder.itemView.setBackgroundColor(Color.WHITE);
+            }
 
             holder.checkBox.setOnCheckedChangeListener(null);
             if (getModalitaPrelievo()) {
@@ -302,9 +350,67 @@ public class OrdiniAdapter extends RecyclerView.Adapter<OrdiniAdapter.ViewHolder
             }
             if (!anyChecked) {
                 setModalitaPrelievo(false);
+            } else if (onModalitaPrelievoChange != null) {
+                onModalitaPrelievoChange.onModalitaPrelievoChange(true);
             }
         } catch (JSONException e) {
             e.printStackTrace();
+        }
+    }
+
+    public void selectAllWithPriority() {
+        if (this.ordiniFiltered == null) {
+            return;
+        }
+        boolean anySelected = false;
+        for (int i = 0; i < this.ordiniFiltered.length(); i++) {
+            JSONObject item = this.ordiniFiltered.optJSONObject(i);
+            if (item != null) {
+                boolean hasPrio = Utils.hasOrderPriority(item);
+                try {
+                    item.put("checked", hasPrio);
+                    if (hasPrio) {
+                        anySelected = true;
+                    }
+                } catch (JSONException e) {
+                    e.printStackTrace();
+                }
+            }
+        }
+        if (anySelected) {
+            this.modalitaPrelievo = true;
+        }
+        notifyDataSetChanged();
+        if (onModalitaPrelievoChange != null) {
+            onModalitaPrelievoChange.onModalitaPrelievoChange(this.modalitaPrelievo);
+        }
+    }
+
+    public void selectTopN(int maxCount) {
+        if (this.ordiniFiltered == null) {
+            return;
+        }
+        boolean anySelected = false;
+        for (int i = 0; i < this.ordiniFiltered.length(); i++) {
+            JSONObject item = this.ordiniFiltered.optJSONObject(i);
+            if (item != null) {
+                boolean sel = i < maxCount;
+                try {
+                    item.put("checked", sel);
+                    if (sel) {
+                        anySelected = true;
+                    }
+                } catch (JSONException e) {
+                    e.printStackTrace();
+                }
+            }
+        }
+        if (anySelected) {
+            this.modalitaPrelievo = true;
+        }
+        notifyDataSetChanged();
+        if (onModalitaPrelievoChange != null) {
+            onModalitaPrelievoChange.onModalitaPrelievoChange(this.modalitaPrelievo);
         }
     }
 

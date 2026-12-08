@@ -9,6 +9,36 @@
     <item name="btn_filter_priorita" type="id" />
     <item name="sottotesto" type="id" />
     <item name="toolbar_priorita_tag" type="id" />
+    <item name="quick_select_bar" type="id" />
+    <item name="btn_quick_select_prio" type="id" />
+    <item name="btn_quick_select_top5" type="id" />
+    <item name="btn_quick_select_clear" type="id" />
+    <item name="order_info_bar" type="id" />
+    <item name="order_info_left" type="id" />
+    <item name="order_info_right" type="id" />
+    <item name="order_chips_scroll" type="id" />
+    <item name="order_chips_container" type="id" />
+    <item name="prodotto_ubicazione" type="id" />
+    <item name="prodotto_ordine_badge" type="id" />
+    <item name="prodotto_note_riga" type="id" />
+    <item name="prodotto_status_box" type="id" />
+    <item name="prodotto_status_label" type="id" />
+    <item name="prodotto_status_val" type="id" />
+    <item name="prodotto_breakdown_container" type="id" />
+    <item name="pick_mancante" type="id" />
+    <item name="btn_pick_tutto" type="id" />
+    <item name="pick_smistamento_box" type="id" />
+    <item name="pick_smistamento_list" type="id" />
+    <item name="completa_summary_box" type="id" />
+    <item name="completa_summary_title" type="id" />
+    <item name="completa_summary_sub" type="id" />
+    <item name="completa_summary_pct" type="id" />
+    <item name="btn_colli_minus" type="id" />
+    <item name="btn_colli_plus" type="id" />
+    <item name="btn_copia_ultimo_collo" type="id" />
+    <item name="ordine_status_box" type="id" />
+    <item name="ordine_righe_label" type="id" />
+    <item name="ordine_pezzi_sub" type="id" />
     <item name="IdProdotto" type="id" />
     <item name="Prezzo" type="id" />
     <item name="action_commento_ordine" type="id" />

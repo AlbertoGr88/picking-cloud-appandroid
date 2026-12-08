@@ -9,8 +9,15 @@
         </SwitchPreference>
     </PreferenceCategory>
     <PreferenceCategory android:title="PICKING PRODOTTO" android:key="pref_key_picking_prodotto">
-        <SwitchPreference android:title="Incremento quantità" android:key="autoaddqty" android:summary="In fase di picking del prodotto, incrementa la quantità prelevata ogni volta che un codice corretto viene scannerizzato" android:defaultValue="false">
+        <SwitchPreference android:title="Incremento quantità" android:key="autoaddqty" android:summary="In fase di picking del prodotto, incrementa la quantità temporanea ogni volta che il codice del prodotto viene scannerizzato" android:defaultValue="false">
         </SwitchPreference>
+        <ListPreference
+            android:key="unsaved_qty_action"
+            android:title="Quantità non salvata al cambio prodotto"
+            android:dialogTitle="Quantità non salvata"
+            android:entries="@array/unsaved_qty_action_entries"
+            android:entryValues="@array/unsaved_qty_action_values"
+            android:defaultValue="ask" />
         <SwitchPreference android:title="Salva e avanza" android:key="autonext" android:summary="In fase di salvataggio della quantità evasa abilita il passaggio automatico al prodotto successivo" android:defaultValue="false">
         </SwitchPreference>
         <SwitchPreference android:title="Suona per errore scansione" android:key="sound_on_error" android:summary="Scansionando un codice a barre errato, il dispositivo emette un suono per segnalare l'errore" android:defaultValue="false">

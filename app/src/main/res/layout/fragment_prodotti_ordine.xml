@@ -1,3 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<android.support.v7.widget.RecyclerView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:name="cloud.picking.app.pickingcloud.fragments.ProdottoOrdineFragment" android:id="@id/lista_prodotti_ordini" android:scrollbars="vertical" android:layout_width="match_parent" android:layout_height="match_parent" app:layoutManager="android.support.v7.widget.LinearLayoutManager">
-</android.support.v7.widget.RecyclerView>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:orientation="vertical" android:layout_width="match_parent" android:layout_height="match_parent">
+    <LinearLayout android:id="@id/order_info_bar" android:orientation="horizontal" android:gravity="center_vertical" android:background="#F1F5F9" android:paddingLeft="12dp" android:paddingRight="12dp" android:paddingTop="6dp" android:paddingBottom="6dp" android:layout_width="match_parent" android:layout_height="wrap_content">
+        <TextView android:id="@id/order_info_left" android:textSize="11sp" android:textColor="#475569" android:maxLines="1" android:ellipsize="end" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content">
+        </TextView>
+        <TextView android:id="@id/order_info_right" android:textSize="11sp" android:textStyle="bold" android:textColor="#00647b" android:maxLines="1" android:layout_marginStart="8dp" android:layout_width="wrap_content" android:layout_height="wrap_content">
+        </TextView>
+    </LinearLayout>
+    <HorizontalScrollView android:id="@id/order_chips_scroll" android:visibility="gone" android:scrollbars="none" android:background="#F8FAFC" android:paddingLeft="8dp" android:paddingRight="8dp" android:paddingTop="6dp" android:paddingBottom="6dp" android:layout_width="match_parent" android:layout_height="wrap_content">
+        <LinearLayout android:id="@id/order_chips_container" android:orientation="horizontal" android:gravity="center_vertical" android:layout_width="wrap_content" android:layout_height="wrap_content">
+        </LinearLayout>
+    </HorizontalScrollView>
+    <TextView android:background="#E2E8F0" android:layout_width="match_parent" android:layout_height="1dp">
+    </TextView>
+    <android.support.v7.widget.RecyclerView android:name="cloud.picking.app.pickingcloud.fragments.ProdottoOrdineFragment" android:id="@id/lista_prodotti_ordini" android:scrollbars="vertical" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" app:layoutManager="android.support.v7.widget.LinearLayoutManager">
+    </android.support.v7.widget.RecyclerView>
+</LinearLayout>

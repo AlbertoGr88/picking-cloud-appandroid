@@ -13,4 +13,14 @@
     <string-array name="com_google_android_gms_fonts_certs_prod">
         <item>MIIEQzCCAyugAwIBAgIJAMLgh0ZkX6AzMA0GCSqGSIb3DQEBBAUAMHQxCzAJBgNVBAYTAlVTMRMwEQYDVQQIEwpDYWxpZm9ybmlhMRYwFAYDVQQHEw1Nb3VudGFpbiBWaWV3MRQwEgYDVQQKEwtHb29nbGUgSW5jLjEQMA4GA1UECxMHQW5kcm9pZDEQMA4GA1UEAxMHQW5kcm9pZDAeFw0wODA4MjEyMzEzMzRaFw0zNjAxMDcyMzEzMzRaMHQxCzAJBgNVBAYTAlVTMRMwEQYDVQQIEwpDYWxpZm9ybmlhMRYwFAYDVQQHEw1Nb3VudGFpbiBWaWV3MRQwEgYDVQQKEwtHb29nbGUgSW5jLjEQMA4GA1UECxMHQW5kcm9pZDEQMA4GA1UEAxMHQW5kcm9pZDCCASAwDQYJKoZIhvcNAQEBBQADggENADCCAQgCggEBAKtWLgDYO6IIrgqWbxJOKByR8p8Q</item>
     </string-array>
+    <string-array name="unsaved_qty_action_entries">
+        <item>Chiedi conferma</item>
+        <item>Salva automaticamente</item>
+        <item>Scarta senza chiedere</item>
+    </string-array>
+    <string-array name="unsaved_qty_action_values">
+        <item>ask</item>
+        <item>save</item>
+        <item>discard</item>
+    </string-array>
 </resources>

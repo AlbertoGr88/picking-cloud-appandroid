@@ -5,6 +5,8 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.graphics.Color;
 import android.graphics.Point;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.AsyncTask;
 import android.os.Bundle;
 import android.support.v4.app.Fragment;
@@ -68,9 +70,14 @@ public class PickProdottoFragment extends Fragment {
     private Button sottrai;
     private Button successivo;
     private TextView ubicazione;
+    private TextView mancanteView;
+    private Button btnPickTutto;
+    private View smistamentoBox;
+    private LinearLayout smistamentoList;
     private String forzaScan = "0";
     private boolean isForzaScanEnabled = true;
     private boolean isUpdatingQuantitaText = false;
+    private boolean isSaving = false;
 
     private interface ConfirmationCallback {
         void onPositiveButtonClick();
@@ -121,7 +128,7 @@ public class PickProdottoFragment extends Fragment {
         setQuantita(next);
     }
 
-    private void aggiornaOrdine(String forzaScan) {
+    private void aggiornaOrdine(String forzaScan, Runnable onAfterSave) {
         try {
             Float addQty = getFloatQuantita();
             if (addQty != null) {
@@ -153,19 +160,143 @@ public class PickProdottoFragment extends Fragment {
                     ido,
                     rigaId,
                     String.valueOf(this.scannerizzato != null ? this.scannerizzato : 0.0f),
-                    forzaScan);
+                    forzaScan,
+                    onAfterSave);
         } catch (Exception e) {
+            this.isSaving = false;
+            if (this.salva != null && this.pickForm != null && this.pickForm.getVisibility() == View.VISIBLE) {
+                this.salva.setEnabled(true);
+            }
             e.printStackTrace();
         }
     }
 
     private void updateScannerizzataStyle() {
-        if (this.scannerizzato != null && this.qty != null && this.scannerizzato.equals(this.qty)) {
-            this.scannerizzata.setBackgroundResource(this.compactScreen ? R.drawable.rectangle_xs : R.drawable.rectangle);
-            this.scannerizzata.setTextColor(Color.parseColor("#000000"));
+        Float maxAddable = getMaxAddableQty();
+        if (this.mancanteView != null) {
+            this.mancanteView.setText(Utils.formatQuantity(maxAddable, this.qty));
+            this.mancanteView.setTextColor(maxAddable <= 0.0f
+                    ? Color.parseColor("#059669")
+                    : Color.parseColor("#D97706"));
+        }
+        if (this.btnPickTutto != null) {
+            if (maxAddable > 0.0f) {
+                this.btnPickTutto.setText("TUTTO (+" + Utils.formatQuantity(maxAddable, this.qty) + ")");
+                this.btnPickTutto.setEnabled(true);
+            } else {
+                this.btnPickTutto.setText("COMPLETO");
+                this.btnPickTutto.setEnabled(false);
+            }
+        }
+        if (this.scannerizzato != null && this.qty != null && this.scannerizzato >= this.qty && this.qty > 0.0f) {
+            this.scannerizzata.setTextColor(Color.parseColor("#059669"));
         } else {
-            this.scannerizzata.setBackgroundResource(this.compactScreen ? R.drawable.rectangle_primary_dark_xs : R.drawable.rectangle_primary_dark);
-            this.scannerizzata.setTextColor(ContextCompat.getColor(this.c, R.color.lightRed));
+            this.scannerizzata.setTextColor(Color.parseColor("#DC2626"));
+        }
+        updateSmistamentoBox();
+    }
+
+    private void updateSmistamentoBox() {
+        if (this.smistamentoBox == null || this.smistamentoList == null || this.item == null) {
+            return;
+        }
+        JSONArray breakdown = this.item.optJSONArray("ordini_breakdown");
+        boolean isMultiGrouped = this.pickingActivity != null
+                && this.pickingActivity.getIdOrdini() != null
+                && this.pickingActivity.getIdOrdini().size() > 1
+                && this.pickingActivity.isModalitaPrelievo();
+        if (!isMultiGrouped || breakdown == null || breakdown.length() <= 1) {
+            this.smistamentoBox.setVisibility(View.GONE);
+            return;
+        }
+
+        this.smistamentoBox.setVisibility(View.VISIBLE);
+        this.smistamentoList.removeAllViews();
+        float density = getResources().getDisplayMetrics().density;
+        float baseScanned = this.scannerizzato != null ? this.scannerizzato : 0.0f;
+        Float pendingAdd = getFloatQuantita();
+        float simulatedTotal = Utils.floatRound(baseScanned + (pendingAdd != null && pendingAdd > 0.0f ? pendingAdd : 0.0f), 3);
+
+        for (int i = 0; i < breakdown.length(); i++) {
+            JSONObject entry = breakdown.optJSONObject(i);
+            if (entry == null) {
+                continue;
+            }
+            String ordNum = entry.optString("IdOrdine", entry.optString("ido", ""));
+            String prioLbl = entry.optString("PrioritaLabel", "");
+            String rawColor = entry.optString("PrioritaColore", "");
+            String customer = entry.optString("DeliveryName", "");
+            float ordQty = Utils.floatRound(Float.parseFloat(entry.optString("Qty", "0").replace(',', '.')), 3);
+            float assigned = Utils.floatRound(Math.min(ordQty, Math.max(0.0f, simulatedTotal)), 3);
+            simulatedTotal = Utils.floatRound(Math.max(0.0f, simulatedTotal - assigned), 3);
+            boolean isDone = assigned >= ordQty && ordQty > 0.0f;
+
+            LinearLayout row = new LinearLayout(this.c);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            int padH = (int) (density * 8);
+            int padV = (int) (density * 5);
+            row.setPadding(padH, padV, padH, padV);
+
+            GradientDrawable rowBg = new GradientDrawable();
+            rowBg.setCornerRadius(density * 5);
+            rowBg.setColor(Color.WHITE);
+            rowBg.setStroke(Math.max(1, (int) density),
+                    isDone ? Color.parseColor("#6EE7B7") : Color.parseColor("#CBD5E1"));
+            row.setBackground(rowBg);
+
+            if (!prioLbl.isEmpty()) {
+                TextView prioBadge = new TextView(this.c);
+                prioBadge.setText(prioLbl);
+                prioBadge.setTextSize(9.5f);
+                prioBadge.setTypeface(null, Typeface.BOLD);
+                prioBadge.setPadding((int) (density * 6), (int) (density * 1), (int) (density * 6), (int) (density * 1));
+                GradientDrawable pBg = new GradientDrawable();
+                pBg.setCornerRadius(density * 8);
+                if (!rawColor.isEmpty()) {
+                    int col = Color.parseColor("#64748B");
+                    try {
+                        col = Color.parseColor(rawColor);
+                    } catch (IllegalArgumentException ignored) {
+                    }
+                    pBg.setColor(col);
+                    double lum = (0.299 * Color.red(col) + 0.587 * Color.green(col) + 0.114 * Color.blue(col)) / 255.0;
+                    prioBadge.setTextColor(lum > 0.68 ? Color.parseColor("#1E293B") : Color.WHITE);
+                } else {
+                    pBg.setColor(Color.parseColor("#E2E8F0"));
+                    prioBadge.setTextColor(Color.parseColor("#1E293B"));
+                }
+                prioBadge.setBackground(pBg);
+                LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                pLp.rightMargin = (int) (density * 6);
+                prioBadge.setLayoutParams(pLp);
+                row.addView(prioBadge);
+            }
+
+            TextView leftText = new TextView(this.c);
+            leftText.setTextSize(11.5f);
+            leftText.setTextColor(Color.parseColor("#0F172A"));
+            String custShort = customer.length() > 16 ? (customer.substring(0, 15) + "…") : customer;
+            leftText.setText(Html.fromHtml("<b>Ord. " + ordNum + "</b>" + (!custShort.isEmpty() ? (" <font color='#64748B'>(" + custShort + ")</font>") : "")));
+            LinearLayout.LayoutParams lLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f);
+            leftText.setLayoutParams(lLp);
+            row.addView(leftText);
+
+            TextView rightText = new TextView(this.c);
+            rightText.setTextSize(11.5f);
+            rightText.setTypeface(null, Typeface.BOLD);
+            rightText.setTextColor(isDone ? Color.parseColor("#047857") : Color.parseColor("#B45309"));
+            rightText.setText(Utils.formatQuantity(assigned, ordQty) + " / " + Utils.formatQuantity(ordQty) + (isDone ? " ✓" : ""));
+            row.addView(rightText);
+
+            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (i > 0) {
+                rowLp.topMargin = (int) (density * 4);
+            }
+            row.setLayoutParams(rowLp);
+            this.smistamentoList.addView(row);
         }
     }
 
@@ -181,12 +312,86 @@ public class PickProdottoFragment extends Fragment {
         if (show) {
             this.pickForm.setVisibility(View.VISIBLE);
             this.salva.setVisibility(View.VISIBLE);
-            this.salva.setEnabled(true);
+            this.salva.setEnabled(!this.isSaving);
         } else {
             this.pickForm.setVisibility(View.INVISIBLE);
             this.salva.setVisibility(View.INVISIBLE);
             this.salva.setEnabled(false);
         }
+        updateSalvaButtonLabel();
+    }
+
+    private void updateSalvaButtonLabel() {
+        if (this.salva == null) {
+            return;
+        }
+        Float pending = getFloatQuantita();
+        if (pending != null && pending > 0.0f) {
+            this.salva.setText("Salva (+" + Utils.formatQuantity(pending, this.qty) + ")");
+        } else {
+            this.salva.setText(R.string.salva);
+        }
+    }
+
+    public boolean hasUnsavedQuantity() {
+        if (this.pickForm == null || this.pickForm.getVisibility() != View.VISIBLE) {
+            return false;
+        }
+        Float pending = getFloatQuantita();
+        return pending != null && pending > 0.0f;
+    }
+
+    public void handlePendingNavigation(final Runnable proceedAction) {
+        if (!hasUnsavedQuantity()) {
+            proceedAction.run();
+            return;
+        }
+        if (this.isSaving) {
+            return;
+        }
+        String mode = this.sharedPref.getUnsavedQtyAction();
+        if (SharedPref.UNSAVED_QTY_DISCARD.equals(mode)) {
+            proceedAction.run();
+            return;
+        }
+        if (SharedPref.UNSAVED_QTY_SAVE.equals(mode)) {
+            salvaQuantita(this.forzaScan, proceedAction);
+            return;
+        }
+        Float pending = getFloatQuantita();
+        String qtyLabel = Utils.formatQuantity(pending != null ? pending : 0.0f, this.qty);
+        new AlertDialog.Builder(this.c)
+                .setTitle("Quantità non salvata")
+                .setMessage("Hai una quantità temporanea di " + qtyLabel + " non ancora salvata. Cosa vuoi fare?")
+                .setPositiveButton("Salva e continua", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        PickProdottoFragment.this.salvaQuantita(PickProdottoFragment.this.forzaScan, proceedAction);
+                    }
+                })
+                .setNeutralButton("Scarta", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        proceedAction.run();
+                    }
+                })
+                .setNegativeButton("Annulla", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        PickProdottoFragment.this.focusSearchBox();
+                    }
+                })
+                .create()
+                .show();
+    }
+
+    public void onSaveFinished(boolean success) {
+        this.isSaving = false;
+        if (this.salva != null && this.pickForm != null && this.pickForm.getVisibility() == View.VISIBLE) {
+            this.salva.setEnabled(true);
+        }
+        updateSalvaButtonLabel();
+        focusSearchBox();
     }
 
     private Float getFloatQuantita() {
@@ -241,6 +446,7 @@ public class PickProdottoFragment extends Fragment {
      * Aggiorna i campi del prodotto direttamente in questa schermata senza chiudere e riaprire il fragment.
      */
     public void loadProductAtIndex(int newIndex, String scannedCode) {
+        this.isSaving = false;
         this.prodotti = this.pickingActivity.getProdotti();
         int total = this.prodotti != null ? this.prodotti.length() : 0;
         if (total <= 0 || newIndex < 0 || newIndex >= total) {
@@ -264,7 +470,19 @@ public class PickProdottoFragment extends Fragment {
                     this.notes.setVisibility(View.GONE);
                 }
                 String itemPid = this.item.has("pid") ? this.item.optString("pid", "") : this.item.optString("IdProdotto", "");
-                this.idprodotto.setText(itemPid);
+                if (this.pickingActivity != null
+                        && this.pickingActivity.getIdOrdini() != null
+                        && this.pickingActivity.getIdOrdini().size() > 1
+                        && !this.pickingActivity.isModalitaPrelievo()) {
+                    String ordNum = this.item.optString("IdOrdine", this.item.optString("ido", "")).trim();
+                    if (!ordNum.isEmpty()) {
+                        this.idprodotto.setText(itemPid + " (Ord. " + ordNum + ")");
+                    } else {
+                        this.idprodotto.setText(itemPid);
+                    }
+                } else {
+                    this.idprodotto.setText(itemPid);
+                }
                 this.ubicazione.setText(this.item.optString("pub", ""));
 
                 this.qty = Utils.floatRound(Float.valueOf(this.item.optString("Qty", "0").replace(',', '.')), 3);
@@ -300,6 +518,26 @@ public class PickProdottoFragment extends Fragment {
         }
     }
 
+    private boolean matchesProduct(JSONObject prod, String barcode) {
+        if (prod == null || barcode == null || barcode.isEmpty()) {
+            return false;
+        }
+        String prodPid = prod.has("pid") ? prod.optString("pid", "") : prod.optString("IdProdotto", "");
+        String prodBarcode = prod.optString("BarCode", "");
+        if (prodPid.equalsIgnoreCase(barcode) || (!prodBarcode.isEmpty() && prodBarcode.equalsIgnoreCase(barcode))) {
+            return true;
+        }
+        JSONArray codes = prod.optJSONArray("codes");
+        if (codes != null) {
+            for (int j = 0; j < codes.length(); j++) {
+                if (Utils.sanitizeBarcode(codes.optString(j, "")).equalsIgnoreCase(barcode)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     private void search(String rawBarcode) {
         String barcode = Utils.sanitizeBarcode(rawBarcode);
         this.search.getText().clear();
@@ -308,57 +546,23 @@ public class PickProdottoFragment extends Fragment {
             return;
         }
 
-        boolean found = false;
-        int i = 0;
-        while (true) {
-            if (i >= this.prodotti.length()) {
-                break;
-            }
-            try {
-                JSONObject prod = this.prodotti.getJSONObject(i);
-                boolean matched = false;
-                String prodPid = prod.has("pid") ? prod.optString("pid", "") : prod.optString("IdProdotto", "");
-                String prodBarcode = prod.optString("BarCode", "");
-                if (prodPid.equalsIgnoreCase(barcode) || (!prodBarcode.isEmpty() && prodBarcode.equalsIgnoreCase(barcode))) {
-                    matched = true;
+        if (matchesProduct(this.item, barcode)) {
+            showPickForm(true, "0");
+            if (this.sharedPref.isAutoAddQty()) {
+                Float maxAddable = getMaxAddableQty();
+                Float current = getFloatQuantita();
+                float base = current == null ? 0.0f : current;
+                float remainingToAdd = Utils.floatRound(maxAddable - base, 3);
+                if (maxAddable <= 0.0f || remainingToAdd <= 0.0f) {
+                    setQuantita(maxAddable);
+                    notifyMaxQtyExceeded(maxAddable);
                 } else {
-                    JSONArray codes = prod.optJSONArray("codes");
-                    if (codes != null) {
-                        for (int j = 0; j < codes.length(); j++) {
-                            if (Utils.sanitizeBarcode(codes.optString(j, "")).equalsIgnoreCase(barcode)) {
-                                matched = true;
-                                break;
-                            }
-                        }
-                    }
+                    addQuantita(remainingToAdd < 1.0f ? remainingToAdd : 1.0f);
                 }
-                if (matched) {
-                    found = true;
-                    if (i != this.index) {
-                        loadProductAtIndex(i, barcode);
-                    } else {
-                        showPickForm(true, "0");
-                        if (this.sharedPref.isAutoAddQty()) {
-                            Float maxAddable = getMaxAddableQty();
-                            if (maxAddable <= 0.0f) {
-                                notifyMaxQtyExceeded(maxAddable);
-                            } else {
-                                addQuantita(maxAddable < 1.0f ? maxAddable : 1.0f);
-                                salvaQuantita("0");
-                            }
-                        }
-                        focusSearchBox();
-                    }
-                    break;
-                }
-            } catch (JSONException e) {
-                e.printStackTrace();
             }
-            i++;
-        }
-
-        if (!found) {
-            Utils.showToast(this.c, "Prodotto con codice " + barcode + " non trovato");
+            focusSearchBox();
+        } else {
+            Utils.showToast(this.c, "Codice " + barcode + " non corrisponde al prodotto corrente");
             Utils.playErrorTone();
             if (this.sharedPref.isSoundOnError()) {
                 Utils.playErrorSound(this.c, R.raw.error);
@@ -383,6 +587,8 @@ public class PickProdottoFragment extends Fragment {
         } finally {
             this.isUpdatingQuantitaText = false;
         }
+        updateSalvaButtonLabel();
+        updateSmistamentoBox();
     }
 
     private void showAlertDialog(int titleRes, String message, final ConfirmationCallback callback) {
@@ -439,6 +645,10 @@ public class PickProdottoFragment extends Fragment {
         this.ubicazione = (TextView) view.findViewById(R.id.pick_ubicazione);
         this.qtyView = (TextView) view.findViewById(R.id.pick_qty);
         this.scannerizzata = (TextView) view.findViewById(R.id.pick_scannerizzata);
+        this.mancanteView = (TextView) view.findViewById(R.id.pick_mancante);
+        this.btnPickTutto = (Button) view.findViewById(R.id.btn_pick_tutto);
+        this.smistamentoBox = view.findViewById(R.id.pick_smistamento_box);
+        this.smistamentoList = (LinearLayout) view.findViewById(R.id.pick_smistamento_list);
         this.quantita = (EditText) view.findViewById(R.id.quantita);
         this.aggiungi = (Button) view.findViewById(R.id.aggiungi);
         this.sottrai = (Button) view.findViewById(R.id.sottrai);
@@ -450,24 +660,20 @@ public class PickProdottoFragment extends Fragment {
 
         TextView labelQta = (TextView) view.findViewById(R.id.labelQta);
         if (labelQta != null) {
-            labelQta.setText(this.pickingActivity.isModalitaPrelievo() ? "Q.tà" : "Q.tà Ordine");
+            labelQta.setText(this.pickingActivity.isModalitaPrelievo() ? "Q.TÀ TOTALE" : "RICHIESTA");
         }
 
-        WindowManager wm = (WindowManager) this.c.getSystemService(Context.WINDOW_SERVICE);
-        if (wm != null) {
-            Display display = wm.getDefaultDisplay();
-            Point size = new Point();
-            display.getSize(size);
-            if (size.y < 1000) {
-                this.compactScreen = true;
-                this.qtyView.setBackgroundResource(R.drawable.rectangle_xs);
-                this.scannerizzata.setBackgroundResource(R.drawable.rectangle_primary_dark_xs);
-                ViewGroup.LayoutParams lp = this.pickForm.getLayoutParams();
-                if (lp instanceof ViewGroup.MarginLayoutParams) {
-                    ((ViewGroup.MarginLayoutParams) lp).setMargins(0, 0, 0, 0);
-                    this.pickForm.setLayoutParams(lp);
+        if (this.btnPickTutto != null) {
+            this.btnPickTutto.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    Float maxAddable = PickProdottoFragment.this.getMaxAddableQty();
+                    if (maxAddable != null && maxAddable > 0.0f) {
+                        PickProdottoFragment.this.setQuantita(maxAddable);
+                    }
+                    PickProdottoFragment.this.focusSearchBox();
                 }
-            }
+            });
         }
 
         if (!this.sharedPref.isKeyboardVisible()) {
@@ -545,6 +751,7 @@ public class PickProdottoFragment extends Fragment {
                                 @Override
                                 public void onClick(DialogInterface dialog, int which) {
                                     PickProdottoFragment.this.showPickForm(true, "1");
+                                    PickProdottoFragment.this.focusSearchBox();
                                 }
                             })
                             .create()
@@ -554,12 +761,6 @@ public class PickProdottoFragment extends Fragment {
             this.idprodotto.setOnClickListener(forzaScanClickListener);
             this.idprodotto.setFocusable(false);
             this.idprodotto.setFocusableInTouchMode(false);
-            if (this.idprodotto.getParent() instanceof View) {
-                View codRow = (View) this.idprodotto.getParent();
-                codRow.setOnClickListener(forzaScanClickListener);
-                codRow.setFocusable(false);
-                codRow.setFocusableInTouchMode(false);
-            }
         }
 
         int initialIndex = getArguments() != null ? getArguments().getInt(INDEX_KEY, 0) : 0;
@@ -581,6 +782,7 @@ public class PickProdottoFragment extends Fragment {
                 }
                 String text = s.toString().trim().replace(',', '.');
                 if (text.isEmpty() || ".".equals(text)) {
+                    PickProdottoFragment.this.updateSalvaButtonLabel();
                     return;
                 }
                 if (Utils.isFloat(text)) {
@@ -589,6 +791,9 @@ public class PickProdottoFragment extends Fragment {
                     if (entered > maxAddable) {
                         PickProdottoFragment.this.setQuantita(maxAddable);
                         PickProdottoFragment.this.notifyMaxQtyExceeded(maxAddable);
+                    } else {
+                        PickProdottoFragment.this.updateSalvaButtonLabel();
+                        PickProdottoFragment.this.updateSmistamentoBox();
                     }
                 }
             }
@@ -598,12 +803,14 @@ public class PickProdottoFragment extends Fragment {
             @Override
             public void onClick(View v) {
                 PickProdottoFragment.this.addQuantita(1.0f);
+                PickProdottoFragment.this.focusSearchBox();
             }
         });
         this.sottrai.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 PickProdottoFragment.this.addQuantita(-1.0f);
+                PickProdottoFragment.this.focusSearchBox();
             }
         });
         this.salva.setOnClickListener(new View.OnClickListener() {
@@ -619,16 +826,26 @@ public class PickProdottoFragment extends Fragment {
             this.precedente.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    int prevIndex = (PickProdottoFragment.this.index - 1 + totalProdotti) % totalProdotti;
-                    PickProdottoFragment.this.loadProductAtIndex(prevIndex, null);
+                    final int prevIndex = (PickProdottoFragment.this.index - 1 + totalProdotti) % totalProdotti;
+                    PickProdottoFragment.this.handlePendingNavigation(new Runnable() {
+                        @Override
+                        public void run() {
+                            PickProdottoFragment.this.loadProductAtIndex(prevIndex, null);
+                        }
+                    });
                 }
             });
             this.successivo.setEnabled(true);
             this.successivo.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    int nextIndex = (PickProdottoFragment.this.index + 1) % totalProdotti;
-                    PickProdottoFragment.this.loadProductAtIndex(nextIndex, null);
+                    final int nextIndex = (PickProdottoFragment.this.index + 1) % totalProdotti;
+                    PickProdottoFragment.this.handlePendingNavigation(new Runnable() {
+                        @Override
+                        public void run() {
+                            PickProdottoFragment.this.loadProductAtIndex(nextIndex, null);
+                        }
+                    });
                 }
             });
         } else {
@@ -710,22 +927,41 @@ public class PickProdottoFragment extends Fragment {
     }
 
     public void salvaQuantita() {
-        salvaQuantita(this.forzaScan);
+        salvaQuantita(this.forzaScan, null);
     }
 
     public void salvaQuantita(final String forzaScan) {
+        salvaQuantita(forzaScan, null);
+    }
+
+    public void salvaQuantita(final String forzaScan, final Runnable onAfterSave) {
+        if (this.isSaving) {
+            return;
+        }
         Float currentQty = getFloatQuantita();
         if (currentQty == null || currentQty < 0.0f) {
             Utils.showToast(this.c, "La quantità inserita non è valida");
             Utils.playErrorTone();
+            focusSearchBox();
+            return;
+        }
+        if (currentQty <= 0.0f) {
+            Utils.showToast(this.c, "Inserisci una quantità maggiore di 0");
+            Utils.playErrorTone();
+            focusSearchBox();
             return;
         }
         Float maxAddable = getMaxAddableQty();
         if (currentQty > maxAddable) {
             setQuantita(maxAddable);
             notifyMaxQtyExceeded(maxAddable);
+            focusSearchBox();
             return;
         }
-        aggiornaOrdine(forzaScan);
+        this.isSaving = true;
+        if (this.salva != null) {
+            this.salva.setEnabled(false);
+        }
+        aggiornaOrdine(forzaScan, onAfterSave);
     }
 }

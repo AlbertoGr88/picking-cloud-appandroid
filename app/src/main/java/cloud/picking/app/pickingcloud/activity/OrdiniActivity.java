@@ -56,6 +56,11 @@ public class OrdiniActivity extends AppCompatActivity {
     private ProgressBar progress;
     private EditText searchEditText;
     private TextView btnFilterPriorita;
+    private View quickSelectBar;
+    private TextView btnQuickSelectPrio;
+    private TextView btnQuickSelectTop5;
+    private TextView btnQuickSelectClear;
+    private String baseToolbarTitle = "Ordini in coda";
     private MenuItem actionViewOrder;
     private boolean isModalitaPrelievoActive = false;
     private String activePriorityFilterLabel = "";
@@ -94,7 +99,9 @@ public class OrdiniActivity extends AppCompatActivity {
                 sb.append(obj.optString("IdOrdine", obj.optString("ido", ""))).append(" ");
                 sb.append(obj.optString("Numero", "")).append(" ");
                 sb.append(obj.optString("DeliveryName", obj.optString("dnm", ""))).append(" ");
-                sb.append(obj.optString("DataConsegna", obj.optString("end", ""))).append(" ");
+                String rawDate = obj.optString("DataConsegna", obj.optString("end", ""));
+                sb.append(rawDate).append(" ");
+                sb.append(Utils.formatItalianDate(rawDate)).append(" ");
                 sb.append(obj.optString("InternalComment", "")).append(" ");
                 sb.append(obj.optString("Commento", "")).append(" ");
                 sb.append(obj.optString("PrioritaTag", "")).append(" ");
@@ -115,6 +122,7 @@ public class OrdiniActivity extends AppCompatActivity {
             OrdiniActivity.this.progress.setVisibility(View.GONE);
             OrdiniActivity.this.mAdapter.setData(result);
             OrdiniActivity.this.updatePriorityFilterButtonState();
+            OrdiniActivity.this.updateSelectionToolbarState(OrdiniActivity.this.mAdapter.getModalitaPrelievo());
             OrdiniActivity.this.mAdapter.getFilter().filter(OrdiniActivity.this.searchEditText.getText().toString());
             OrdiniActivity.this.searchEditText.requestFocus();
         }
@@ -267,6 +275,70 @@ public class OrdiniActivity extends AppCompatActivity {
         this.mAdapter.getFilter().filter(query);
     }
 
+    private void updateSelectionToolbarState(boolean enabled) {
+        if (this.quickSelectBar != null) {
+            this.quickSelectBar.setVisibility(enabled ? View.VISIBLE : View.GONE);
+        }
+        if (!enabled || this.mAdapter == null) {
+            String defaultSubtitle = null;
+            if (this.mAdapter != null && this.mAdapter.getData() != null) {
+                JSONArray all = this.mAdapter.getData();
+                int total = all.length();
+                int prio = 0;
+                for (int i = 0; i < total; i++) {
+                    if (Utils.hasOrderPriority(all.optJSONObject(i))) {
+                        prio++;
+                    }
+                }
+                String ordLbl = total == 1 ? "1 ordine" : (total + " ordini");
+                defaultSubtitle = prio > 0 ? (ordLbl + " • " + prio + " con priorità") : ordLbl;
+            }
+            if (getSupportActionBar() != null) {
+                getSupportActionBar().setTitle(this.baseToolbarTitle);
+                getSupportActionBar().setSubtitle(defaultSubtitle);
+            } else if (this.toolbar != null) {
+                this.toolbar.setTitle(this.baseToolbarTitle);
+                this.toolbar.setSubtitle(defaultSubtitle);
+            }
+            return;
+        }
+        SparseBooleanArray checked = this.mAdapter.getItemStateArray();
+        int selectedOrders = 0;
+        int totalRows = 0;
+        float totalPieces = 0.0f;
+        for (int i = 0; i < checked.size(); i++) {
+            int pos = checked.keyAt(i);
+            if (checked.get(pos)) {
+                JSONObject ord = this.mAdapter.getItem(pos);
+                if (ord == null) {
+                    continue;
+                }
+                selectedOrders++;
+                JSONArray prd = ord.has("prodotti") ? ord.optJSONArray("prodotti") : ord.optJSONArray("prd");
+                if (prd != null) {
+                    totalRows += prd.length();
+                    for (int j = 0; j < prd.length(); j++) {
+                        JSONObject r = prd.optJSONObject(j);
+                        if (r != null) {
+                            totalPieces = Utils.floatRound(
+                                    totalPieces + Float.parseFloat(r.optString("Qty", "0").replace(',', '.')), 3);
+                        }
+                    }
+                }
+            }
+        }
+        String title = selectedOrders == 1 ? "1 ordine selezionato" : (selectedOrders + " ordini selezionati");
+        String rowsStr = totalRows == 1 ? "1 riga" : (totalRows + " righe");
+        String subtitle = "Totale: " + rowsStr + " • " + Utils.formatQuantity(totalPieces) + " pezzi";
+        if (getSupportActionBar() != null) {
+            getSupportActionBar().setTitle(title);
+            getSupportActionBar().setSubtitle(subtitle);
+        } else if (this.toolbar != null) {
+            this.toolbar.setTitle(title);
+            this.toolbar.setSubtitle(subtitle);
+        }
+    }
+
     private void showOrderModal(final ArrayList<String> idOrdini, final String numeri, final String commento, final String title) {
         AlertDialog.Builder builder = new AlertDialog.Builder(this.c);
         builder.setTitle(R.string.modalita_prelievo)
@@ -291,10 +363,11 @@ public class OrdiniActivity extends AppCompatActivity {
             String stato = extras.getString(STATO_KEY);
             this.filter = stato;
             if (stato != null && stato.equals(STATO_CODA)) {
-                this.toolbar.setTitle("Ordini in coda");
+                this.baseToolbarTitle = "Ordini in coda";
             } else if (this.filter != null && this.filter.equals(STATO_COMPLETATI)) {
-                this.toolbar.setTitle("Ordini completati");
+                this.baseToolbarTitle = "Ordini completati";
             }
+            this.toolbar.setTitle(this.baseToolbarTitle);
         }
         setSupportActionBar(this.toolbar);
         if (getSupportActionBar() != null) {
@@ -325,6 +398,7 @@ public class OrdiniActivity extends AppCompatActivity {
                 if (OrdiniActivity.this.actionViewOrder != null) {
                     OrdiniActivity.this.actionViewOrder.setVisible(enabled);
                 }
+                OrdiniActivity.this.updateSelectionToolbarState(enabled);
             }
         });
         adapter.setClickListener(new OrdiniAdapter.ItemClickListener() {
@@ -375,6 +449,35 @@ public class OrdiniActivity extends AppCompatActivity {
                 }
             });
             updatePriorityFilterButtonState();
+        }
+
+        this.quickSelectBar = findViewById(R.id.quick_select_bar);
+        this.btnQuickSelectPrio = (TextView) findViewById(R.id.btn_quick_select_prio);
+        this.btnQuickSelectTop5 = (TextView) findViewById(R.id.btn_quick_select_top5);
+        this.btnQuickSelectClear = (TextView) findViewById(R.id.btn_quick_select_clear);
+        if (this.btnQuickSelectPrio != null) {
+            this.btnQuickSelectPrio.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    OrdiniActivity.this.mAdapter.selectAllWithPriority();
+                }
+            });
+        }
+        if (this.btnQuickSelectTop5 != null) {
+            this.btnQuickSelectTop5.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    OrdiniActivity.this.mAdapter.selectTopN(5);
+                }
+            });
+        }
+        if (this.btnQuickSelectClear != null) {
+            this.btnQuickSelectClear.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    OrdiniActivity.this.mAdapter.setModalitaPrelievo(false);
+                }
+            });
         }
 
         EditText search = (EditText) findViewById(R.id.searchEditText);
@@ -518,6 +621,11 @@ public class OrdiniActivity extends AppCompatActivity {
                 ? ("Ordine " + numeri + (!singleCustomerName.isEmpty() ? " - " + singleCustomerName : ""))
                 : ("Ordini " + numeri);
         if (idOrdini.size() > 1) {
+            Ordine ordineModel = new Ordine(this.sharedPref).load();
+            if (!ordineModel.hasAnyScannedLine(idOrdini)) {
+                showOrderModal(idOrdini, numeri, commento, title);
+                return false;
+            }
             try {
                 int modalita = -2;
                 int idx = 0;
@@ -525,7 +633,7 @@ public class OrdiniActivity extends AppCompatActivity {
                     if (idx >= idOrdini.size()) {
                         break;
                     }
-                    JSONObject savedOrd = new Ordine(this.sharedPref).load().getByIdOrdine(idOrdini.get(idx));
+                    JSONObject savedOrd = ordineModel.getByIdOrdine(idOrdini.get(idx));
                     int mp = savedOrd != null ? savedOrd.getInt("modalita_prelievo") : -1;
                     if (modalita != -2 && modalita != mp) {
                         modalita = -1;

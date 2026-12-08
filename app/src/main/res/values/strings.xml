@@ -105,7 +105,7 @@
     <string name="segnala_riassortimento">Segnala da riassortire</string>
     <string name="segnala_riassortimento_messaggio">Sei sicuro di voler segnalare il seguente prodotto come da riassortire?</string>
     <string name="seleziona_un_ordine">Seleziona almeno un ordine per continuare</string>
-    <string name="sicuro_di_voler_chiudere_ordine">Sei sicuro di voler chiudere l\'ordine?</string>
+    <string name="sicuro_di_voler_chiudere_ordine">Sei sicuro di voler abbandonare la preparazione dell\'ordine?</string>
     <string name="sincronizzazione">Sincronizzazione</string>
     <string name="sincronizzazione_completata">Sincronizzazione completata</string>
     <string name="title_activity_login">Sign in</string>

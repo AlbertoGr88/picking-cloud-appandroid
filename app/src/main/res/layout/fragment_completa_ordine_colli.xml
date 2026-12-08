@@ -1,30 +1,66 @@
 <?xml version="1.0" encoding="utf-8"?>
 <android.support.design.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:id="@id/ordiniCoordinatorLayout" android:layout_width="match_parent" android:layout_height="match_parent">
     <ScrollView android:layout_width="match_parent" android:layout_height="match_parent">
-        <LinearLayout android:orientation="vertical" android:layout_width="match_parent" android:layout_height="wrap_content">
-            <LinearLayout android:orientation="vertical" android:background="@color/lightgrey2" android:paddingLeft="8dp" android:paddingTop="@dimen/activity_vertical_margin" android:paddingRight="8dp" android:paddingBottom="@dimen/activity_vertical_margin" android:layout_width="match_parent" android:layout_height="wrap_content">
-                <TextView android:textSize="12sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/aggiungi_collo" android:textAllCaps="true" android:textAlignment="center">
+        <LinearLayout android:orientation="vertical" android:paddingLeft="12dp" android:paddingRight="12dp" android:paddingTop="10dp" android:paddingBottom="16dp" android:layout_width="match_parent" android:layout_height="wrap_content">
+            <!-- Barra Riepilogo Stato Ordine + Totale Colli e Peso -->
+            <LinearLayout android:id="@id/completa_summary_box" android:orientation="horizontal" android:gravity="center_vertical" android:background="#ECFDF5" android:padding="10dp" android:layout_marginBottom="10dp" android:layout_width="match_parent" android:layout_height="wrap_content">
+                <LinearLayout android:orientation="vertical" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content">
+                    <TextView android:id="@id/completa_summary_title" android:textSize="13sp" android:textStyle="bold" android:textColor="#064E3B" android:text="Righe prelevate ✓" android:layout_width="wrap_content" android:layout_height="wrap_content">
+                    </TextView>
+                    <TextView android:id="@id/completa_summary_sub" android:textSize="12sp" android:textStyle="bold" android:textColor="#047857" android:layout_marginTop="2dp" android:layout_width="wrap_content" android:layout_height="wrap_content">
+                    </TextView>
+                </LinearLayout>
+                <TextView android:id="@id/completa_summary_pct" android:textSize="12sp" android:textStyle="bold" android:textColor="@android:color/white" android:background="#059669" android:paddingLeft="8dp" android:paddingRight="8dp" android:paddingTop="3dp" android:paddingBottom="3dp" android:layout_width="wrap_content" android:layout_height="wrap_content">
                 </TextView>
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp">
-                    <EditText android:id="@id/collo_larghezza" android:hint="@string/L" style="@style/DimensioneColloEdit">
-                    </EditText>
-                    <EditText android:id="@id/collo_altezza" android:hint="@string/A" style="@style/DimensioneColloEdit">
-                    </EditText>
-                    <EditText android:id="@id/collo_profondita" android:hint="@string/P" style="@style/DimensioneColloEdit">
-                    </EditText>
-                    <EditText android:id="@id/collo_peso" android:hint="@string/KG" android:digits="0123456789.," style="@style/DimensioneColloEdit">
-                    </EditText>
-                    <Button android:id="@id/btn_aggiungi_collo" android:paddingLeft="0dp" android:paddingTop="2dp" android:paddingRight="0dp" android:paddingBottom="2dp" android:layout_width="80dp" android:layout_height="wrap_content" android:layout_margin="0dp" android:layout_marginTop="0dp" android:text="@string/plus" android:ems="1" style="@style/AppTheme.Button.Secondary">
+            </LinearLayout>
+
+            <!-- Box Aggiungi Collo (L, A, P, KG + Copia ultimo) -->
+            <LinearLayout android:orientation="vertical" android:background="#F1F5F9" android:padding="10dp" android:layout_marginBottom="10dp" android:layout_width="match_parent" android:layout_height="wrap_content">
+                <LinearLayout android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginBottom="6dp" android:layout_width="match_parent" android:layout_height="wrap_content">
+                    <TextView android:textSize="11sp" android:textStyle="bold" android:textColor="#00647b" android:text="AGGIUNGI COLLO (CM / KG)" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content">
+                    </TextView>
+                    <TextView android:id="@id/btn_copia_ultimo_collo" android:visibility="gone" android:textSize="11sp" android:textStyle="bold" android:textColor="#1D4ED8" android:background="@drawable/rectangle_xs" android:paddingLeft="8dp" android:paddingRight="8dp" android:paddingTop="3dp" android:paddingBottom="3dp" android:clickable="true" android:focusable="false" android:text="Copia ultimo" android:layout_width="wrap_content" android:layout_height="wrap_content">
+                    </TextView>
+                </LinearLayout>
+                <LinearLayout android:orientation="horizontal" android:gravity="bottom" android:layout_width="match_parent" android:layout_height="wrap_content" android:baselineAligned="false">
+                    <LinearLayout android:orientation="vertical" android:layout_marginEnd="4dp" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content">
+                        <TextView android:textSize="10sp" android:textStyle="bold" android:textColor="#64748B" android:text="L (cm)" android:textAlignment="center" android:layout_width="match_parent" android:layout_height="wrap_content">
+                        </TextView>
+                        <EditText android:id="@id/collo_larghezza" android:background="@drawable/rectangle" android:paddingTop="6dp" android:paddingBottom="6dp" android:hint="@string/L" android:nextFocusDown="@id/collo_profondita" android:nextFocusForward="@id/collo_profondita" android:layout_width="match_parent" android:layout_height="38dp" style="@style/DimensioneColloEdit">
+                        </EditText>
+                    </LinearLayout>
+                    <LinearLayout android:orientation="vertical" android:layout_marginEnd="4dp" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content">
+                        <TextView android:textSize="10sp" android:textStyle="bold" android:textColor="#64748B" android:text="P (cm)" android:textAlignment="center" android:layout_width="match_parent" android:layout_height="wrap_content">
+                        </TextView>
+                        <EditText android:id="@id/collo_profondita" android:background="@drawable/rectangle" android:paddingTop="6dp" android:paddingBottom="6dp" android:hint="@string/P" android:nextFocusDown="@id/collo_altezza" android:nextFocusForward="@id/collo_altezza" android:layout_width="match_parent" android:layout_height="38dp" style="@style/DimensioneColloEdit">
+                        </EditText>
+                    </LinearLayout>
+                    <LinearLayout android:orientation="vertical" android:layout_marginEnd="4dp" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content">
+                        <TextView android:textSize="10sp" android:textStyle="bold" android:textColor="#64748B" android:text="A (cm)" android:textAlignment="center" android:layout_width="match_parent" android:layout_height="wrap_content">
+                        </TextView>
+                        <EditText android:id="@id/collo_altezza" android:background="@drawable/rectangle" android:paddingTop="6dp" android:paddingBottom="6dp" android:hint="@string/A" android:nextFocusDown="@id/collo_peso" android:nextFocusForward="@id/collo_peso" android:layout_width="match_parent" android:layout_height="38dp" style="@style/DimensioneColloEdit">
+                        </EditText>
+                    </LinearLayout>
+                    <LinearLayout android:orientation="vertical" android:layout_marginEnd="6dp" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content">
+                        <TextView android:textSize="10sp" android:textStyle="bold" android:textColor="#64748B" android:text="KG" android:textAlignment="center" android:layout_width="match_parent" android:layout_height="wrap_content">
+                        </TextView>
+                        <EditText android:id="@id/collo_peso" android:background="@drawable/rectangle" android:paddingTop="6dp" android:paddingBottom="6dp" android:hint="@string/KG" android:digits="0123456789.," android:layout_width="match_parent" android:layout_height="38dp" style="@style/DimensioneColloEdit">
+                        </EditText>
+                    </LinearLayout>
+                    <Button android:id="@id/btn_aggiungi_collo" android:textSize="20sp" android:textStyle="bold" android:padding="0dp" android:layout_width="48dp" android:layout_height="38dp" android:layout_margin="0dp" android:text="@string/plus" style="@style/AppTheme.Button.Secondary">
                     </Button>
                 </LinearLayout>
             </LinearLayout>
+
             <android.support.v7.widget.RecyclerView android:id="@id/colliRecyclerView" android:scrollbars="none" android:layout_width="match_parent" android:layout_height="wrap_content">
             </android.support.v7.widget.RecyclerView>
+
             <android.support.design.widget.TextInputLayout android:id="@id/ordine_note_layout" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp">
-                <EditText android:textSize="16sp" android:gravity="top|start" android:id="@id/ordine_note" android:layout_marginLeft="16dp" android:layout_marginRight="16dp" android:hint="@string/NOTE" android:lines="5" android:minLines="5" android:ems="10" android:inputType="textMultiLine" android:textAllCaps="false" android:textAlignment="viewStart" style="@style/EditText">
+                <EditText android:textSize="14sp" android:gravity="top|start" android:id="@id/ordine_note" android:background="@drawable/rectangle" android:hint="Note ordine..." android:lines="3" android:minLines="3" android:ems="10" android:inputType="textMultiLine" android:textAllCaps="false" android:textAlignment="viewStart" style="@style/EditText">
                 </EditText>
             </android.support.design.widget.TextInputLayout>
-            <Button android:id="@id/btn_colli_chiudi" android:visibility="visible" android:layout_width="match_parent" android:layout_height="56dp" android:layout_marginLeft="16dp" android:layout_marginRight="16dp" android:layout_marginBottom="16dp" android:text="@string/chiudi_ordine" style="@style/AppTheme.Button.Primary">
+
+            <Button android:id="@id/btn_colli_chiudi" android:visibility="visible" android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginTop="10dp" android:layout_marginBottom="8dp" android:text="@string/chiudi_ordine" style="@style/AppTheme.Button.Primary">
             </Button>
         </LinearLayout>
     </ScrollView>

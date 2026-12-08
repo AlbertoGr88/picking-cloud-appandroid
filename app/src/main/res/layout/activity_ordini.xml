@@ -9,6 +9,16 @@
             <TextView android:id="@id/btn_filter_priorita" android:gravity="center" android:focusable="false" android:focusableInTouchMode="false" android:clickable="true" android:background="@drawable/rectangle" android:drawableStart="@drawable/ic_filter_list_black_24dp" android:drawablePadding="4dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:textSize="12sp" android:textStyle="bold" android:textColor="#333333" android:maxLines="1" android:layout_width="wrap_content" android:layout_height="match_parent" android:contentDescription="@string/filtra_per_priorita">
             </TextView>
         </LinearLayout>
+        <LinearLayout android:id="@id/quick_select_bar" android:visibility="gone" android:orientation="horizontal" android:gravity="center_vertical" android:background="#F1F5F9" android:paddingLeft="10dp" android:paddingRight="10dp" android:paddingTop="6dp" android:paddingBottom="6dp" android:layout_width="match_parent" android:layout_height="wrap_content">
+            <TextView android:textSize="11sp" android:textStyle="bold" android:textColor="#475569" android:text="Selezione rapida:" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content">
+            </TextView>
+            <TextView android:id="@id/btn_quick_select_prio" android:textSize="11sp" android:textStyle="bold" android:textColor="#B91C1C" android:background="@drawable/rectangle_xs" android:paddingLeft="8dp" android:paddingRight="8dp" android:paddingTop="4dp" android:paddingBottom="4dp" android:layout_marginEnd="6dp" android:clickable="true" android:focusable="false" android:text="Con priorità" android:layout_width="wrap_content" android:layout_height="wrap_content">
+            </TextView>
+            <TextView android:id="@id/btn_quick_select_top5" android:textSize="11sp" android:textStyle="bold" android:textColor="#00647b" android:background="@drawable/rectangle_xs" android:paddingLeft="8dp" android:paddingRight="8dp" android:paddingTop="4dp" android:paddingBottom="4dp" android:layout_marginEnd="6dp" android:clickable="true" android:focusable="false" android:text="Primi 5" android:layout_width="wrap_content" android:layout_height="wrap_content">
+            </TextView>
+            <TextView android:id="@id/btn_quick_select_clear" android:textSize="11sp" android:textStyle="bold" android:textColor="#475569" android:background="@drawable/rectangle_xs" android:paddingLeft="8dp" android:paddingRight="8dp" android:paddingTop="4dp" android:paddingBottom="4dp" android:clickable="true" android:focusable="false" android:text="Azzera" android:layout_width="wrap_content" android:layout_height="wrap_content">
+            </TextView>
+        </LinearLayout>
         <android.support.v7.widget.RecyclerView android:id="@id/ordini_recycler_view" android:scrollbars="vertical" android:layout_width="match_parent" android:layout_height="wrap_content">
         </android.support.v7.widget.RecyclerView>
     </LinearLayout>
