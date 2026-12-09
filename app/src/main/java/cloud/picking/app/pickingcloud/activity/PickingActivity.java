@@ -12,6 +12,7 @@ import android.text.Html;
 import android.util.Log;
 import android.view.Menu;
 import android.view.MenuItem;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -304,7 +305,7 @@ public class PickingActivity extends AppCompatActivity implements ProdottiOrdine
         protected void onPostExecute(Boolean result) {
             super.onPostExecute(result);
             if (Boolean.TRUE.equals(result)) {
-                UpdatesTracker.needToRefreshOrdiniActivity();
+                UpdatesTracker.markOrderClosed();
                 if (!PickingActivity.this.autoSync) {
                     PickingActivity.this.showProgress(false);
                     PickingActivity.this.finish();
@@ -346,7 +347,7 @@ public class PickingActivity extends AppCompatActivity implements ProdottiOrdine
         protected void onPostExecute(Boolean result) {
             super.onPostExecute(result);
             if (Boolean.TRUE.equals(result)) {
-                UpdatesTracker.needToRefreshOrdiniActivity();
+                UpdatesTracker.markOrderClosed();
                 if (!PickingActivity.this.autoSync) {
                     PickingActivity.this.showProgress(false);
                     PickingActivity.this.finish();
@@ -615,7 +616,7 @@ public class PickingActivity extends AppCompatActivity implements ProdottiOrdine
                 .setPositiveButton("SALVA E TORNA AGLI ORDINI", new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
-                        UpdatesTracker.needToRefreshOrdiniActivity();
+                        UpdatesTracker.markOrderClosed();
                         if (PickingActivity.this.autoSync && Utils.isConnected(PickingActivity.this.c)) {
                             PickingActivity.this.showProgress(true);
                             PickingActivity.this.sync();
@@ -997,6 +998,12 @@ public class PickingActivity extends AppCompatActivity implements ProdottiOrdine
 
     public void showProgress(boolean show) {
         this.progressBar.setVisibility(show ? View.VISIBLE : View.GONE);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        Utils.handleAutoHideKeyboardOnTouch(this, ev);
+        return super.dispatchTouchEvent(ev);
     }
 
     public void successivo(int currentPosition) {

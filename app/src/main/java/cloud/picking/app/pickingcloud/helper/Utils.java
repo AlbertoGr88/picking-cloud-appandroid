@@ -1,5 +1,6 @@
 package cloud.picking.app.pickingcloud.helper;
 
+import android.app.Activity;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -16,7 +17,9 @@ import android.support.v4.content.ContextCompat;
 import android.text.InputType;
 import android.util.Log;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.ProgressBar;
@@ -167,6 +170,67 @@ public class Utils {
                 imm.hideSoftInputFromWindow(view.getWindowToken(), 0);
             }
         }
+    }
+
+    /**
+     * Nasconde automaticamente la tastiera virtuale quando l'utente tocca fuori
+     * dall'EditText attualmente a fuoco (senza interferire se tocca un altro EditText
+     * né togliere il focus a un campo scanner-only con InputType.TYPE_NULL).
+     */
+    public static void handleAutoHideKeyboardOnTouch(Activity activity, MotionEvent event) {
+        if (activity == null || event == null || event.getAction() != MotionEvent.ACTION_DOWN) {
+            return;
+        }
+        View currentFocus = activity.getCurrentFocus();
+        if (!(currentFocus instanceof EditText)) {
+            return;
+        }
+        EditText focusedEdit = (EditText) currentFocus;
+        int[] loc = new int[2];
+        focusedEdit.getLocationOnScreen(loc);
+        float x = event.getRawX();
+        float y = event.getRawY();
+        boolean insideFocused = x >= loc[0]
+                && x <= loc[0] + focusedEdit.getWidth()
+                && y >= loc[1]
+                && y <= loc[1] + focusedEdit.getHeight();
+        if (insideFocused) {
+            return;
+        }
+        if (focusedEdit.getInputType() == InputType.TYPE_NULL) {
+            hideSoftKeyboard(focusedEdit);
+            return;
+        }
+        View root = activity.getWindow() != null ? activity.getWindow().getDecorView() : null;
+        if (findEditTextAtPoint(root, x, y) == null) {
+            focusedEdit.clearFocus();
+            hideSoftKeyboard(focusedEdit);
+        }
+    }
+
+    private static EditText findEditTextAtPoint(View view, float rawX, float rawY) {
+        if (view == null || view.getVisibility() != View.VISIBLE) {
+            return null;
+        }
+        int[] loc = new int[2];
+        view.getLocationOnScreen(loc);
+        if (rawX < loc[0] || rawX > loc[0] + view.getWidth()
+                || rawY < loc[1] || rawY > loc[1] + view.getHeight()) {
+            return null;
+        }
+        if (view instanceof EditText && view.isEnabled()) {
+            return (EditText) view;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) view;
+            for (int i = vg.getChildCount() - 1; i >= 0; i--) {
+                EditText found = findEditTextAtPoint(vg.getChildAt(i), rawX, rawY);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
     }
 
     public static boolean isConnected(Context context) {

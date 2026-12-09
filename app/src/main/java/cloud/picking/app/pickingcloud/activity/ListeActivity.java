@@ -12,6 +12,7 @@ import android.support.v7.widget.Toolbar;
 import android.text.Html;
 import android.view.Menu;
 import android.view.MenuItem;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.ProgressBar;
@@ -279,6 +280,12 @@ public class ListeActivity extends AppCompatActivity implements ListeFragment.On
                 })
                 .create()
                 .show();
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        Utils.handleAutoHideKeyboardOnTouch(this, ev);
+        return super.dispatchTouchEvent(ev);
     }
 
     @Override

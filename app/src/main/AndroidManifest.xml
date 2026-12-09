@@ -28,7 +28,8 @@
 
         <activity
             android:name="cloud.picking.app.pickingcloud.activity.LoginActivity"
-            android:screenOrientation="portrait" />
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="stateHidden|adjustResize" />
 
         <meta-data
             android:name="preloaded_fonts"
@@ -50,14 +51,16 @@
             android:name="cloud.picking.app.pickingcloud.activity.UbicazioneActivity"
             android:label="@string/ubicazione"
             android:parentActivityName="cloud.picking.app.pickingcloud.activity.MainActivity"
-            android:screenOrientation="portrait" />
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="stateHidden|adjustResize" />
 
         <activity
             android:name="cloud.picking.app.pickingcloud.activity.OrdiniActivity"
             android:label="@string/ordini"
             android:launchMode="singleTask"
             android:parentActivityName="cloud.picking.app.pickingcloud.activity.MainActivity"
-            android:screenOrientation="portrait">
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="stateHidden|adjustResize">
             <meta-data
                 android:name="android.app.searchable"
                 android:resource="@xml/searchable" />
@@ -71,14 +74,15 @@
             android:label="@string/liste_prodotti"
             android:launchMode="singleTask"
             android:parentActivityName="cloud.picking.app.pickingcloud.activity.MainActivity"
-            android:screenOrientation="portrait" />
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="stateHidden|adjustResize" />
 
         <activity
             android:name="cloud.picking.app.pickingcloud.activity.PickingActivity"
             android:label="@string/prodotti"
             android:parentActivityName="cloud.picking.app.pickingcloud.activity.OrdiniActivity"
             android:screenOrientation="portrait"
-            android:windowSoftInputMode="adjustResize" />
+            android:windowSoftInputMode="stateHidden|adjustResize" />
 
         <activity
             android:name="cloud.picking.app.pickingcloud.activity.ImpostazioniActivity"
@@ -94,7 +98,8 @@
             android:label="@string/title_activity_prodotti"
             android:parentActivityName="cloud.picking.app.pickingcloud.activity.MainActivity"
             android:screenOrientation="portrait"
-            android:theme="@style/AppTheme">
+            android:theme="@style/AppTheme"
+            android:windowSoftInputMode="stateHidden|adjustResize">
             <meta-data
                 android:name="android.support.PARENT_ACTIVITY"
                 android:value="cloud.picking.app.pickingcloud.activity.MainActivity" />

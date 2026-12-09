@@ -37,6 +37,7 @@ public class OrdiniAdapter extends RecyclerView.Adapter<OrdiniAdapter.ViewHolder
     private JSONArray ordiniFiltered;
     private String priorityFilterMode = FILTER_PRIORITY_ALL;
     private String lastSearchQuery = "";
+    private Filter orderFilter;
 
     public interface ItemClickListener {
         void onClick(View view, int position);
@@ -137,15 +138,15 @@ public class OrdiniAdapter extends RecyclerView.Adapter<OrdiniAdapter.ViewHolder
         getFilter().filter(this.lastSearchQuery);
     }
 
-    private boolean matchesPriorityFilter(JSONObject item) {
-        if (item == null || FILTER_PRIORITY_ALL.equals(this.priorityFilterMode)) {
+    private boolean matchesPriorityFilter(JSONObject item, String prioMode) {
+        if (item == null || FILTER_PRIORITY_ALL.equals(prioMode)) {
             return true;
         }
         boolean hasPrio = Utils.hasOrderPriority(item);
-        if (FILTER_PRIORITY_ANY.equals(this.priorityFilterMode)) {
+        if (FILTER_PRIORITY_ANY.equals(prioMode)) {
             return hasPrio;
         }
-        if (FILTER_PRIORITY_NONE.equals(this.priorityFilterMode)) {
+        if (FILTER_PRIORITY_NONE.equals(prioMode)) {
             return !hasPrio;
         }
         if (!hasPrio) {
@@ -153,48 +154,65 @@ public class OrdiniAdapter extends RecyclerView.Adapter<OrdiniAdapter.ViewHolder
         }
         String prioVal = String.valueOf(Utils.getOrderPriorityValue(item));
         String tagVal = Utils.getOrderPriorityDisplayLabel(item);
-        return this.priorityFilterMode.equalsIgnoreCase(prioVal)
-                || this.priorityFilterMode.equalsIgnoreCase(tagVal)
-                || this.priorityFilterMode.equalsIgnoreCase(item.optString("PrioritaTag", "").trim());
+        return prioMode.equalsIgnoreCase(prioVal)
+                || prioMode.equalsIgnoreCase(tagVal)
+                || prioMode.equalsIgnoreCase(item.optString("PrioritaTag", "").trim());
+    }
+
+    private JSONArray computeFiltered(JSONArray source, String query, String prioMode) {
+        if (source == null) {
+            return new JSONArray();
+        }
+        String cleanQuery = query != null ? query.trim().toLowerCase() : "";
+        boolean hasTextFilter = !cleanQuery.isEmpty();
+        boolean hasPrioFilter = !FILTER_PRIORITY_ALL.equals(prioMode);
+        if (!hasTextFilter && !hasPrioFilter) {
+            return source;
+        }
+        String[] tokens = hasTextFilter ? cleanQuery.split("\\s+") : new String[0];
+        JSONArray filtered = new JSONArray();
+        for (int i = 0; i < source.length(); i++) {
+            try {
+                JSONObject item = source.getJSONObject(i);
+                if (matchesPriorityFilter(item, prioMode) && (!hasTextFilter || matchesOrderQuery(item, tokens))) {
+                    filtered.put(item);
+                }
+            } catch (JSONException e) {
+                e.printStackTrace();
+            }
+        }
+        return filtered;
     }
 
     @Override
     public Filter getFilter() {
-        return new Filter() {
-            @Override
-            protected FilterResults performFiltering(CharSequence charSequence) {
-                String query = charSequence != null ? charSequence.toString().trim().toLowerCase() : "";
-                OrdiniAdapter.this.lastSearchQuery = query;
-                boolean hasTextFilter = !query.isEmpty();
-                boolean hasPrioFilter = !FILTER_PRIORITY_ALL.equals(OrdiniAdapter.this.priorityFilterMode);
-                if (!hasTextFilter && !hasPrioFilter) {
-                    OrdiniAdapter.this.ordiniFiltered = OrdiniAdapter.this.ordini;
-                } else {
-                    String[] tokens = hasTextFilter ? query.split("\\s+") : new String[0];
-                    JSONArray filtered = new JSONArray();
-                    for (int i = 0; i < OrdiniAdapter.this.ordini.length(); i++) {
-                        try {
-                            JSONObject item = OrdiniAdapter.this.ordini.getJSONObject(i);
-                            if (matchesPriorityFilter(item) && (!hasTextFilter || matchesOrderQuery(item, tokens))) {
-                                filtered.put(item);
-                            }
-                        } catch (JSONException e) {
-                            e.printStackTrace();
-                        }
-                    }
-                    OrdiniAdapter.this.ordiniFiltered = filtered;
+        if (this.orderFilter == null) {
+            this.orderFilter = new Filter() {
+                @Override
+                protected FilterResults performFiltering(CharSequence charSequence) {
+                    String query = charSequence != null ? charSequence.toString().trim().toLowerCase() : "";
+                    JSONArray sourceSnapshot = OrdiniAdapter.this.ordini;
+                    String prioSnapshot = OrdiniAdapter.this.priorityFilterMode;
+                    JSONArray resultArray = computeFiltered(sourceSnapshot, query, prioSnapshot);
+                    FilterResults results = new FilterResults();
+                    results.values = resultArray;
+                    results.count = resultArray.length();
+                    return results;
                 }
-                FilterResults results = new FilterResults();
-                results.values = OrdiniAdapter.this.ordiniFiltered;
-                return results;
-            }
 
-            @Override
-            protected void publishResults(CharSequence charSequence, FilterResults filterResults) {
-                OrdiniAdapter.this.ordiniFiltered = (JSONArray) filterResults.values;
-                OrdiniAdapter.this.notifyDataSetChanged();
-            }
-        };
+                @Override
+                protected void publishResults(CharSequence charSequence, FilterResults filterResults) {
+                    OrdiniAdapter.this.lastSearchQuery = charSequence != null ? charSequence.toString().trim().toLowerCase() : "";
+                    if (filterResults != null && filterResults.values instanceof JSONArray) {
+                        OrdiniAdapter.this.ordiniFiltered = (JSONArray) filterResults.values;
+                    } else {
+                        OrdiniAdapter.this.ordiniFiltered = new JSONArray();
+                    }
+                    OrdiniAdapter.this.notifyDataSetChanged();
+                }
+            };
+        }
+        return this.orderFilter;
     }
 
     /**
@@ -238,7 +256,7 @@ public class OrdiniAdapter extends RecyclerView.Adapter<OrdiniAdapter.ViewHolder
     }
 
     @Override
-    public void onBindViewHolder(ViewHolder holder, final int position) {
+    public void onBindViewHolder(final ViewHolder holder, final int position) {
         try {
             JSONObject ordine = this.ordiniFiltered.getJSONObject(position);
             String idOrdine = ordine.has("IdOrdine") ? ordine.optString("IdOrdine", "") : ordine.optString("ido", "");
@@ -314,7 +332,10 @@ public class OrdiniAdapter extends RecyclerView.Adapter<OrdiniAdapter.ViewHolder
                 holder.checkBox.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
                     @Override
                     public void onCheckedChanged(CompoundButton buttonView, boolean checked) {
-                        OrdiniAdapter.this.setChecked(position, checked);
+                        int adapterPos = holder.getAdapterPosition();
+                        if (adapterPos != RecyclerView.NO_POSITION) {
+                            OrdiniAdapter.this.setChecked(adapterPos, checked);
+                        }
                     }
                 });
             } else {
@@ -421,6 +442,14 @@ public class OrdiniAdapter extends RecyclerView.Adapter<OrdiniAdapter.ViewHolder
     public void setData(JSONArray data) {
         this.ordini = data != null ? data : new JSONArray();
         this.ordiniFiltered = this.ordini;
+        notifyDataSetChanged();
+    }
+
+    public void setDataAndFilter(JSONArray data, String rawQuery) {
+        this.ordini = data != null ? data : new JSONArray();
+        String sanitized = rawQuery != null ? Utils.sanitizeBarcode(rawQuery).trim().toLowerCase() : "";
+        this.lastSearchQuery = sanitized;
+        this.ordiniFiltered = computeFiltered(this.ordini, this.lastSearchQuery, this.priorityFilterMode);
         notifyDataSetChanged();
     }
 

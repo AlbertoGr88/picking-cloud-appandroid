@@ -3,7 +3,19 @@ package cloud.picking.app.pickingcloud.helper;
 public class UpdatesTracker {
     private static boolean listeModificate = false;
     private static boolean ordiniActiviy = false;
+    private static boolean orderClosed = false;
     private static Integer ordiniInCoda = null;
+
+    public static void markOrderClosed() {
+        orderClosed = true;
+        ordiniActiviy = true;
+    }
+
+    public static boolean consumeOrderClosed() {
+        boolean wasClosed = orderClosed;
+        orderClosed = false;
+        return wasClosed;
+    }
 
     public static void cancelRefreshListe() {
         listeModificate = false;

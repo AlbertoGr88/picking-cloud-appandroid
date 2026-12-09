@@ -434,9 +434,7 @@ public class PickProdottoFragment extends Fragment {
             public void run() {
                 if (PickProdottoFragment.this.search != null) {
                     PickProdottoFragment.this.search.requestFocus();
-                    if (!PickProdottoFragment.this.sharedPref.isKeyboardVisible()) {
-                        Utils.hideSoftKeyboard(PickProdottoFragment.this.search);
-                    }
+                    Utils.hideSoftKeyboard(PickProdottoFragment.this.search);
                 }
             }
         });

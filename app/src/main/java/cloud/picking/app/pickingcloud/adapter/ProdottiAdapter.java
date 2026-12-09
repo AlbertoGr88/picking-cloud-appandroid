@@ -88,58 +88,67 @@ public class ProdottiAdapter extends RecyclerView.Adapter<ProdottiAdapter.ViewHo
         }
     }
 
+    private Filter productFilter;
+
     @Override
     public Filter getFilter() {
-        return new Filter() {
-            @Override
-            protected FilterResults performFiltering(CharSequence charSequence) {
-                String query = Utils.sanitizeBarcode(charSequence != null ? charSequence.toString() : "").toLowerCase();
-                if (query.isEmpty()) {
-                    ProdottiAdapter.this.prodottiFiltered = ProdottiAdapter.this.prodotti;
-                } else {
-                    JSONArray filtered = new JSONArray();
-                    for (int i = 0; i < ProdottiAdapter.this.prodotti.length(); i++) {
-                        try {
-                            JSONObject item = ProdottiAdapter.this.prodotti.getJSONObject(i);
-                            if (item.optString("pid", "").toLowerCase().contains(query)
-                                    || item.optString("pde", "").toLowerCase().contains(query)) {
-                                filtered.put(item);
-                            } else {
-                                JSONArray codes = item.optJSONArray("codes");
-                                if (codes != null) {
-                                    int j = 0;
-                                    while (true) {
-                                        if (j >= codes.length()) {
-                                            break;
+        if (this.productFilter == null) {
+            this.productFilter = new Filter() {
+                @Override
+                protected FilterResults performFiltering(CharSequence charSequence) {
+                    String query = Utils.sanitizeBarcode(charSequence != null ? charSequence.toString() : "").toLowerCase();
+                    JSONArray sourceSnapshot = ProdottiAdapter.this.prodotti;
+                    JSONArray resultArray;
+                    if (sourceSnapshot == null) {
+                        resultArray = new JSONArray();
+                    } else if (query.isEmpty()) {
+                        resultArray = sourceSnapshot;
+                    } else {
+                        JSONArray filtered = new JSONArray();
+                        for (int i = 0; i < sourceSnapshot.length(); i++) {
+                            try {
+                                JSONObject item = sourceSnapshot.getJSONObject(i);
+                                if (item.optString("pid", "").toLowerCase().contains(query)
+                                        || item.optString("pde", "").toLowerCase().contains(query)) {
+                                    filtered.put(item);
+                                } else {
+                                    JSONArray codes = item.optJSONArray("codes");
+                                    if (codes != null) {
+                                        for (int j = 0; j < codes.length(); j++) {
+                                            if (codes.optString(j, "").toLowerCase().contains(query)) {
+                                                filtered.put(item);
+                                                break;
+                                            }
                                         }
-                                        if (codes.optString(j, "").toLowerCase().contains(query)) {
-                                            filtered.put(item);
-                                            break;
-                                        }
-                                        j++;
                                     }
                                 }
+                            } catch (JSONException e) {
+                                e.printStackTrace();
                             }
-                        } catch (JSONException e) {
-                            e.printStackTrace();
                         }
+                        resultArray = filtered;
                     }
-                    ProdottiAdapter.this.prodottiFiltered = filtered;
+                    FilterResults results = new FilterResults();
+                    results.values = resultArray;
+                    results.count = resultArray.length();
+                    return results;
                 }
-                FilterResults results = new FilterResults();
-                results.values = ProdottiAdapter.this.prodottiFiltered;
-                return results;
-            }
 
-            @Override
-            protected void publishResults(CharSequence charSequence, FilterResults filterResults) {
-                ProdottiAdapter.this.prodottiFiltered = (JSONArray) filterResults.values;
-                ProdottiAdapter.this.notifyDataSetChanged();
-                if (ProdottiAdapter.clickListener != null) {
-                    ProdottiAdapter.clickListener.onPostFiltering();
+                @Override
+                protected void publishResults(CharSequence charSequence, FilterResults filterResults) {
+                    if (filterResults != null && filterResults.values instanceof JSONArray) {
+                        ProdottiAdapter.this.prodottiFiltered = (JSONArray) filterResults.values;
+                    } else {
+                        ProdottiAdapter.this.prodottiFiltered = new JSONArray();
+                    }
+                    ProdottiAdapter.this.notifyDataSetChanged();
+                    if (ProdottiAdapter.clickListener != null) {
+                        ProdottiAdapter.clickListener.onPostFiltering();
+                    }
                 }
-            }
-        };
+            };
+        }
+        return this.productFilter;
     }
 
     @Override

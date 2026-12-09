@@ -15,6 +15,7 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.util.Log;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
@@ -290,6 +291,7 @@ public class ProdottiActivity extends AppCompatActivity {
                         || actionId == EditorInfo.IME_NULL) {
                     if (event == null || event.getAction() == KeyEvent.ACTION_DOWN) {
                         ProdottiActivity.this.performSearch();
+                        Utils.hideSoftKeyboard(ProdottiActivity.this.searchEditText);
                     }
                     return true;
                 }
@@ -309,5 +311,11 @@ public class ProdottiActivity extends AppCompatActivity {
                 return false;
             }
         });
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        Utils.handleAutoHideKeyboardOnTouch(this, ev);
+        return super.dispatchTouchEvent(ev);
     }
 }

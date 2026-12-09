@@ -12,6 +12,7 @@ import android.support.v7.widget.SwitchCompat;
 import android.text.TextUtils;
 import android.util.Log;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.Button;
 import android.widget.CompoundButton;
@@ -32,6 +33,7 @@ import cloud.picking.app.pickingcloud.R;
 import cloud.picking.app.pickingcloud.helper.Ajax;
 import cloud.picking.app.pickingcloud.helper.Api;
 import cloud.picking.app.pickingcloud.helper.SharedPref;
+import cloud.picking.app.pickingcloud.helper.Utils;
 import cloud.picking.app.pickingcloud.helper.VolleyController;
 
 public class LoginActivity extends AppCompatActivity {
@@ -287,5 +289,11 @@ public class LoginActivity extends AppCompatActivity {
 
         this.device_tv = (TextView) findViewById(R.id.deviceTextView);
         this.device_tv.setText("Device ID: " + this.device_id);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        Utils.handleAutoHideKeyboardOnTouch(this, ev);
+        return super.dispatchTouchEvent(ev);
     }
 }

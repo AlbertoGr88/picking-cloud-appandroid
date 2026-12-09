@@ -22,6 +22,7 @@ import android.util.SparseBooleanArray;
 import android.view.KeyEvent;
 import android.view.Menu;
 import android.view.MenuItem;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
@@ -63,6 +64,7 @@ public class OrdiniActivity extends AppCompatActivity {
     private String baseToolbarTitle = "Ordini in coda";
     private MenuItem actionViewOrder;
     private boolean isModalitaPrelievoActive = false;
+    private boolean isClearingSearchText = false;
     private String activePriorityFilterLabel = "";
     private SharedPref sharedPref;
     private Toolbar toolbar;
@@ -119,13 +121,41 @@ public class OrdiniActivity extends AppCompatActivity {
         @Override
         protected void onPostExecute(JSONArray result) {
             super.onPostExecute(result);
+            if (OrdiniActivity.this.isFinishing() || OrdiniActivity.this.isDestroyed()) {
+                return;
+            }
             OrdiniActivity.this.progress.setVisibility(View.GONE);
-            OrdiniActivity.this.mAdapter.setData(result);
+            String currentQuery = OrdiniActivity.this.searchEditText != null
+                    ? OrdiniActivity.this.searchEditText.getText().toString()
+                    : "";
+            OrdiniActivity.this.mAdapter.setDataAndFilter(result, currentQuery);
             OrdiniActivity.this.updatePriorityFilterButtonState();
             OrdiniActivity.this.updateSelectionToolbarState(OrdiniActivity.this.mAdapter.getModalitaPrelievo());
-            OrdiniActivity.this.mAdapter.getFilter().filter(OrdiniActivity.this.searchEditText.getText().toString());
-            OrdiniActivity.this.searchEditText.requestFocus();
+            OrdiniActivity.this.focusSearchBox(false);
         }
+    }
+
+    private void focusSearchBox(final boolean selectExisting) {
+        if (this.searchEditText == null) {
+            return;
+        }
+        this.searchEditText.setFocusableInTouchMode(true);
+        this.searchEditText.requestFocus();
+        if (selectExisting && this.searchEditText.getText().length() > 0) {
+            this.searchEditText.selectAll();
+        }
+        this.searchEditText.post(new Runnable() {
+            @Override
+            public void run() {
+                if (OrdiniActivity.this.searchEditText != null) {
+                    OrdiniActivity.this.searchEditText.requestFocus();
+                    if (selectExisting && OrdiniActivity.this.searchEditText.getText().length() > 0) {
+                        OrdiniActivity.this.searchEditText.selectAll();
+                    }
+                    Utils.hideSoftKeyboard(OrdiniActivity.this.searchEditText);
+                }
+            }
+        });
     }
 
     private void updatePriorityFilterButtonState() {
@@ -439,6 +469,18 @@ public class OrdiniActivity extends AppCompatActivity {
 
         new CaricaOrdini().execute();
         this.mRecyclerView.setAdapter(this.mAdapter);
+        this.mRecyclerView.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override
+            public void onScrollStateChanged(RecyclerView recyclerView, int newState) {
+                if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
+                    View focused = getCurrentFocus();
+                    if (focused instanceof EditText && ((EditText) focused).getInputType() != android.text.InputType.TYPE_NULL) {
+                        focused.clearFocus();
+                        Utils.hideSoftKeyboard(focused);
+                    }
+                }
+            }
+        });
 
         this.btnFilterPriorita = (TextView) findViewById(R.id.btn_filter_priorita);
         if (this.btnFilterPriorita != null) {
@@ -490,6 +532,7 @@ public class OrdiniActivity extends AppCompatActivity {
                     OrdiniActivity.this.searchEditText.setBackground(OrdiniActivity.this.getDrawable(R.drawable.rectangle_primary_dark));
                 } else {
                     OrdiniActivity.this.searchEditText.setBackground(OrdiniActivity.this.getDrawable(R.drawable.rectangle));
+                    Utils.hideSoftKeyboard(OrdiniActivity.this.searchEditText);
                 }
             }
         });
@@ -505,6 +548,7 @@ public class OrdiniActivity extends AppCompatActivity {
                         || actionId == EditorInfo.IME_ACTION_DONE
                         || actionId == EditorInfo.IME_NULL) {
                     OrdiniActivity.this.applyOrderFilter(OrdiniActivity.this.searchEditText.getText().toString());
+                    Utils.hideSoftKeyboard(OrdiniActivity.this.searchEditText);
                     return true;
                 }
                 return false;
@@ -535,6 +579,9 @@ public class OrdiniActivity extends AppCompatActivity {
 
             @Override
             public void afterTextChanged(Editable s) {
+                if (OrdiniActivity.this.isClearingSearchText) {
+                    return;
+                }
                 String raw = s.toString();
                 String cleaned = Utils.sanitizeBarcode(raw);
                 if (!raw.equals(cleaned)) {
@@ -668,12 +715,29 @@ public class OrdiniActivity extends AppCompatActivity {
     }
 
     @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        Utils.handleAutoHideKeyboardOnTouch(this, ev);
+        return super.dispatchTouchEvent(ev);
+    }
+
+    @Override
     protected void onRestart() {
         super.onRestart();
+        boolean wasOrderClosed = UpdatesTracker.consumeOrderClosed();
+        if (wasOrderClosed && this.searchEditText != null && this.searchEditText.getText().length() > 0) {
+            this.isClearingSearchText = true;
+            try {
+                this.searchEditText.getText().clear();
+            } finally {
+                this.isClearingSearchText = false;
+            }
+        }
         if (UpdatesTracker.isToRefreshOrdiniActivity()) {
             this.mAdapter.resetItemStateArray();
             new CaricaOrdini().execute();
             UpdatesTracker.cancelRefreshOrdiniActivity();
+        } else {
+            focusSearchBox(!wasOrderClosed);
         }
     }
 }

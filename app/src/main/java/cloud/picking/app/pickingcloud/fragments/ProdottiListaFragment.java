@@ -296,9 +296,7 @@ public class ProdottiListaFragment extends Fragment {
             public void run() {
                 if (ProdottiListaFragment.this.eanProdotto != null && !ProdottiListaFragment.this.completata) {
                     ProdottiListaFragment.this.eanProdotto.requestFocus();
-                    if (!ProdottiListaFragment.this.sharedPref.isKeyboardVisible()) {
-                        Utils.hideSoftKeyboard(ProdottiListaFragment.this.eanProdotto);
-                    }
+                    Utils.hideSoftKeyboard(ProdottiListaFragment.this.eanProdotto);
                 }
             }
         });
