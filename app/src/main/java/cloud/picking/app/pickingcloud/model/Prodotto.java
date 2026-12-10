@@ -6,6 +6,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.File;
 import java.io.IOException;
 import java.util.HashMap;
 
@@ -18,6 +19,8 @@ public class Prodotto {
     private static JSONArray prodotti = null;
     private static HashMap<String, JSONObject> indexByPid = null;
     private static HashMap<String, JSONObject> indexByEan = null;
+    private static String loadedPath = null;
+    private static long loadedLastModified = -1L;
     private SharedPref sharedPref;
 
     public Prodotto(Context context) {
@@ -29,12 +32,12 @@ public class Prodotto {
     }
 
     private static synchronized void rebuildIndexes() {
-        indexByPid = new HashMap<>();
-        indexByEan = new HashMap<>();
+        int len = prodotti != null ? prodotti.length() : 0;
+        indexByPid = new HashMap<>(Math.max(16, len));
+        indexByEan = new HashMap<>(Math.max(16, len * 2));
         if (prodotti == null) {
             return;
         }
-        int len = prodotti.length();
         for (int i = 0; i < len; i++) {
             JSONObject item = prodotti.optJSONObject(i);
             if (item == null) {
@@ -44,6 +47,10 @@ public class Prodotto {
             if (!pid.isEmpty()) {
                 indexByPid.put(pid, item);
                 indexByEan.put(pid.toLowerCase(), item);
+            }
+            String barCode = Utils.sanitizeBarcode(item.optString("BarCode", ""));
+            if (!barCode.isEmpty()) {
+                indexByEan.put(barCode.toLowerCase(), item);
             }
             JSONArray codes = item.optJSONArray("codes");
             if (codes != null) {
@@ -61,27 +68,12 @@ public class Prodotto {
         if (pid == null) {
             return null;
         }
-        if (prodotti == null || indexByPid == null) {
-            load();
-        }
+        load();
         String cleanPid = Utils.sanitizeBarcode(pid);
-        if (indexByPid != null) {
-            JSONObject found = indexByPid.get(cleanPid);
-            if (found != null) {
-                return found;
-            }
+        if (cleanPid.isEmpty()) {
+            return null;
         }
-        for (int i = 0; i < prodotti.length(); i++) {
-            try {
-                JSONObject item = prodotti.getJSONObject(i);
-                if (item.getString("pid").equals(cleanPid)) {
-                    return item;
-                }
-            } catch (JSONException e) {
-                e.printStackTrace();
-            }
-        }
-        return null;
+        return indexByPid != null ? indexByPid.get(cleanPid) : null;
     }
 
     public String getPath() {
@@ -89,9 +81,7 @@ public class Prodotto {
     }
 
     public JSONArray getProdotti() {
-        if (prodotti == null) {
-            load();
-        }
+        load();
         return prodotti;
     }
 
@@ -103,39 +93,28 @@ public class Prodotto {
         if (cleanEan.isEmpty()) {
             return null;
         }
-        if (prodotti == null || indexByEan == null) {
-            load();
-        }
-        if (indexByEan != null) {
-            JSONObject found = indexByEan.get(cleanEan.toLowerCase());
-            if (found != null) {
-                return found;
-            }
-        }
-        for (int i = 0; i < prodotti.length(); i++) {
-            try {
-                JSONObject item = prodotti.getJSONObject(i);
-                if (item.getString("pid").equalsIgnoreCase(cleanEan)) {
-                    return item;
-                }
-                JSONArray codes = item.optJSONArray("codes");
-                if (codes != null) {
-                    for (int j = 0; j < codes.length(); j++) {
-                        if (codes.getString(j).equalsIgnoreCase(cleanEan)) {
-                            return item;
-                        }
-                    }
-                }
-            } catch (JSONException e) {
-                e.printStackTrace();
-            }
-        }
-        return null;
+        load();
+        return indexByEan != null ? indexByEan.get(cleanEan.toLowerCase()) : null;
     }
 
-    public void load() {
+    public boolean isLoaded() {
+        String path = getPath();
+        return prodotti != null && indexByPid != null && indexByEan != null && path.equals(loadedPath);
+    }
+
+    public synchronized void load() {
+        String path = getPath();
+        File file = new File(path);
+        long lastMod = file.exists() ? file.lastModified() : -1L;
+        if (prodotti != null
+                && indexByPid != null
+                && indexByEan != null
+                && path.equals(loadedPath)
+                && lastMod == loadedLastModified) {
+            return;
+        }
         try {
-            String content = Utils.readFromFile(getPath());
+            String content = Utils.readFromFile(path);
             if (content == null || content.trim().isEmpty()) {
                 prodotti = new JSONArray();
             } else {
@@ -145,20 +124,22 @@ public class Prodotto {
             e.printStackTrace();
             prodotti = new JSONArray();
         }
+        loadedPath = path;
+        loadedLastModified = lastMod;
         rebuildIndexes();
     }
 
-    public void reload() {
+    public synchronized void reload() {
         prodotti = null;
         indexByPid = null;
         indexByEan = null;
+        loadedPath = null;
+        loadedLastModified = -1L;
         load();
     }
 
     public void updateUbicazione(String pid, String ubi) {
-        if (prodotti == null) {
-            load();
-        }
+        load();
         String cleanPid = Utils.sanitizeBarcode(pid);
         JSONObject indexed = indexByPid != null ? indexByPid.get(cleanPid) : null;
         if (indexed != null) {
@@ -167,25 +148,13 @@ public class Prodotto {
             } catch (JSONException e) {
                 e.printStackTrace();
             }
-        } else {
-            int i = 0;
-            while (i < prodotti.length()) {
-                try {
-                    JSONObject item = prodotti.getJSONObject(i);
-                    if (item.getString("pid").equals(cleanPid)) {
-                        item.put("pub", ubi);
-                        prodotti.put(i, item);
-                        break;
-                    }
-                    i++;
-                } catch (JSONException e) {
-                    e.printStackTrace();
-                    i++;
-                }
-            }
         }
         try {
-            Utils.writeToFile(getPath(), prodotti.toString());
+            String path = getPath();
+            Utils.writeToFile(path, prodotti.toString());
+            File file = new File(path);
+            loadedPath = path;
+            loadedLastModified = file.exists() ? file.lastModified() : -1L;
         } catch (IOException e) {
             e.printStackTrace();
         }

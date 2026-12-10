@@ -64,7 +64,19 @@ public class Lista {
                 existing.put("id", cleanBarcode);
                 existing.put("barcode", cleanBarcode);
                 existing.put("quantita", String.valueOf(Utils.floatRound(newQty, 3)));
-                prodotti.put(foundIndex, existing);
+                existing.put("data_inserimento", new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new Date()));
+                if (!nuovo && foundIndex > 0) {
+                    JSONArray reordered = new JSONArray();
+                    reordered.put(existing);
+                    for (int i = 0; i < prodotti.length(); i++) {
+                        if (i != foundIndex) {
+                            reordered.put(prodotti.get(i));
+                        }
+                    }
+                    prodotti = reordered;
+                } else {
+                    prodotti.put(foundIndex, existing);
+                }
             } else {
                 float parsedQty = Utils.floatRound(Float.parseFloat(cleanQtyStr), 3);
                 JSONObject newProd = new JSONObject();
@@ -74,7 +86,12 @@ public class Lista {
                 newProd.put("descrizione", descrizione != null ? descrizione : "");
                 newProd.put("quantita", String.valueOf(parsedQty));
                 newProd.put("data_inserimento", new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new Date()));
-                prodotti.put(newProd);
+                JSONArray reordered = new JSONArray();
+                reordered.put(newProd);
+                for (int i = 0; i < prodotti.length(); i++) {
+                    reordered.put(prodotti.get(i));
+                }
+                prodotti = reordered;
             }
             lista.put("prodotti", prodotti);
             return save(lista);

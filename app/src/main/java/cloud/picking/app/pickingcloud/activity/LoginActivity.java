@@ -118,7 +118,7 @@ public class LoginActivity extends AppCompatActivity {
             @Override
             public void onResponse(JSONObject response) {
                 try {
-                    if (response.getBoolean("isauth") && !response.isNull("auth")) {
+                    if (response.optBoolean("isauth", false) && !response.isNull("auth")) {
                         JSONObject auth = response.getJSONObject("auth");
                         auth.put("codice_licenza", codice_licenza.toLowerCase());
                         LoginActivity.this.sharedPref.setAuth(auth);
@@ -130,12 +130,16 @@ public class LoginActivity extends AppCompatActivity {
                         LoginActivity.this.initAppFileStructure();
                         LoginActivity.this.startActivity(new Intent(LoginActivity.this.c, MainActivity.class));
                         LoginActivity.this.finish();
+                    } else if (response.optJSONArray("msgs") == null || response.optJSONArray("msgs").length() == 0) {
+                        Utils.toast(LoginActivity.this.c, "Credenziali o codice licenza non validi", 1);
                     }
                     Log.i(TAG, response.toString());
                 } catch (JSONException e) {
-                    e.printStackTrace();
+                    Log.e(TAG, "Errore parsing risposta login: " + e.getMessage(), e);
+                    Utils.toast(LoginActivity.this.c, "Errore risposta server: " + e.getMessage(), 1);
                 } catch (IOException e) {
-                    e.printStackTrace();
+                    Log.e(TAG, "Errore IO inizializzazione file: " + e.getMessage(), e);
+                    Utils.toast(LoginActivity.this.c, "Errore salvataggio locale: " + e.getMessage(), 1);
                 }
                 LoginActivity.this.showProgress(false);
             }
@@ -143,6 +147,20 @@ public class LoginActivity extends AppCompatActivity {
             @Override
             public void onError(VolleyError error) {
                 LoginActivity.this.showProgress(false);
+                String detail;
+                if (error == null) {
+                    detail = "Risposta server non valida";
+                } else if (error.networkResponse != null && error.networkResponse.statusCode > 0) {
+                    detail = "Errore HTTP " + error.networkResponse.statusCode;
+                } else if (error.getCause() != null) {
+                    detail = error.getCause().getClass().getSimpleName() + ": " + error.getCause().getMessage();
+                } else if (error.getMessage() != null && !error.getMessage().isEmpty()) {
+                    detail = error.getMessage();
+                } else {
+                    detail = error.getClass().getSimpleName();
+                }
+                Log.e(TAG, "Errore login (" + Api.login() + "): " + detail, error);
+                Utils.toast(LoginActivity.this.c, "Errore login: " + detail, 1);
             }
         });
         req.addStringParam("codice_licenza", codice_licenza);

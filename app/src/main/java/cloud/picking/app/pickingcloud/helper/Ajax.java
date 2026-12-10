@@ -75,8 +75,8 @@ public class Ajax extends SimpleMultiPartRequest {
                     }
                 } catch (JSONException e) {
                     e.printStackTrace();
-                    Log.i(TAG, "Errore JSON: " + e.getMessage());
-                    Log.i(TAG, "Response: " + responseStr);
+                    Log.e(TAG, "Errore JSON: " + e.getMessage());
+                    Log.e(TAG, "Response: " + responseStr);
                     if (errorCallback != null) {
                         errorCallback.onError(null);
                     }
@@ -85,7 +85,8 @@ public class Ajax extends SimpleMultiPartRequest {
         }, new Response.ErrorListener() {
             @Override
             public void onErrorResponse(VolleyError error) {
-                Log.i(TAG, "Errore: " + (error != null ? error.getMessage() : "null"));
+                String errMsg = error != null ? (error.getClass().getSimpleName() + ": " + error.getMessage()) : "null";
+                Log.e(TAG, "Errore: " + errMsg, error);
                 if (error != null) {
                     error.printStackTrace();
                 }

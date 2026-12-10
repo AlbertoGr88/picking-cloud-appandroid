@@ -73,6 +73,7 @@ public class ProdottiListaFragment extends Fragment {
 
     private class AggiungiProdottoLista extends AsyncTask<String, Void, Boolean> {
         private String toastOnSuccess;
+        private boolean scrollToTop = false;
 
         private AggiungiProdottoLista(String toastOnSuccess) {
             this.toastOnSuccess = toastOnSuccess;
@@ -86,12 +87,14 @@ public class ProdottiListaFragment extends Fragment {
 
         @Override
         protected Boolean doInBackground(String... params) {
+            boolean isEditMode = params[2].equals("1");
+            this.scrollToTop = !isEditMode;
             boolean saved = ProdottiListaFragment.this.listaModel.aggiungiProdotto(
                     ProdottiListaFragment.this.key,
                     params[0],
                     params[1],
                     ProdottiListaFragment.this.descrizione,
-                    params[2].equals("1"),
+                    isEditMode,
                     ProdottiListaFragment.this.prodottoId);
             if (saved) {
                 ProdottiListaFragment.this.lista = ProdottiListaFragment.this.listaModel.getByKey(ProdottiListaFragment.this.key);
@@ -110,6 +113,9 @@ public class ProdottiListaFragment extends Fragment {
                 Utils.showToast(ProdottiListaFragment.this.c, this.toastOnSuccess);
             }
             ProdottiListaFragment.this.refreshListUi();
+            if (Boolean.TRUE.equals(result) && this.scrollToTop && ProdottiListaFragment.this.recyclerView != null) {
+                ProdottiListaFragment.this.recyclerView.scrollToPosition(0);
+            }
             ProdottiListaFragment.this.focusScanBox();
             ProdottiListaFragment.this.listeActivity.showProgress(false);
         }
@@ -200,6 +206,8 @@ public class ProdottiListaFragment extends Fragment {
         @Override
         protected JSONObject doInBackground(Void... voids) {
             ProdottiListaFragment.this.lista = ProdottiListaFragment.this.listaModel.getByKey(ProdottiListaFragment.this.key);
+            // Pre-carica e indicizza l'anagrafica prodotti una sola volta all'apertura della lista
+            ProdottiListaFragment.this.prodottoModel.load();
             return ProdottiListaFragment.this.lista;
         }
 
@@ -256,29 +264,27 @@ public class ProdottiListaFragment extends Fragment {
         protected void onPostExecute(JSONObject prod) {
             super.onPostExecute(prod);
             ProdottiListaFragment.this.listeActivity.showProgress(false);
-            if (prod != null) {
-                ProdottiListaFragment.this.prodottoId = prod.optString("pid", "");
-                ProdottiListaFragment.this.descrizione = prod.optString("pde", "");
-                ProdottiListaFragment.this.lastUbicazione = prod.optString("pub", "").trim();
-            } else {
-                ProdottiListaFragment.this.prodottoId = "0";
-                ProdottiListaFragment.this.descrizione = "";
-                ProdottiListaFragment.this.lastUbicazione = "";
-                Utils.playErrorTone();
-            }
+            ProdottiListaFragment.this.handleBarcodeLookupResult(this.barcode, prod);
+        }
+    }
 
-            if (ProdottiListaFragment.this.quickScanEnabled) {
-                String label = !ProdottiListaFragment.this.descrizione.isEmpty()
-                        ? ProdottiListaFragment.this.descrizione
-                        : this.barcode;
-                new AggiungiProdottoLista("+1 aggiunto: " + label).execute(this.barcode, "1", "0");
-            } else {
-                ProdottiListaFragment.this.showQuantityModal(
-                        this.barcode,
-                        null,
-                        false,
-                        ProdottiListaFragment.this.lastUbicazione);
-            }
+    private void handleBarcodeLookupResult(String barcode, JSONObject prod) {
+        if (prod != null) {
+            this.prodottoId = prod.optString("pid", "");
+            this.descrizione = prod.optString("pde", "");
+            this.lastUbicazione = prod.optString("pub", "").trim();
+        } else {
+            this.prodottoId = "0";
+            this.descrizione = "";
+            this.lastUbicazione = "";
+            Utils.playErrorTone();
+        }
+
+        if (this.quickScanEnabled) {
+            String label = !this.descrizione.isEmpty() ? this.descrizione : barcode;
+            new AggiungiProdottoLista("+1 aggiunto: " + label).execute(barcode, "1", "0");
+        } else {
+            showQuantityModal(barcode, null, false, this.lastUbicazione);
         }
     }
 
@@ -362,7 +368,12 @@ public class ProdottiListaFragment extends Fragment {
         String sanitized = Utils.sanitizeBarcode(query);
         this.eanProdotto.getText().clear();
         if (!sanitized.isEmpty() && !this.completata) {
-            new CercaProdotto().execute(sanitized);
+            if (this.prodottoModel.isLoaded()) {
+                JSONObject prod = this.prodottoModel.getProdottoByEAN(sanitized);
+                handleBarcodeLookupResult(sanitized, prod);
+            } else {
+                new CercaProdotto().execute(sanitized);
+            }
         }
     }
 
