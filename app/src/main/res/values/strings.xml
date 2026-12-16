@@ -79,6 +79,9 @@
     <string name="ordine">Ordine</string>
     <string name="ordine_incompleto">Ordine Incompleto</string>
     <string name="ordine_sincronizzato">L\'ordine è stato chiuso e sincronizzato online</string>
+    <string name="ordine_inviato_errore_download">Ordine inviato online, ma non è stato possibile aggiornare la lista ordini</string>
+    <string name="ordini_aggiornati">Lista ordini aggiornata</string>
+    <string name="sincronizzazione_gia_in_corso">Sincronizzazione già in corso</string>
     <string name="ordini">Ordini</string>
     <string name="ordini_completati">Ordini completati</string>
     <string name="ordini_in_coda">Ordini in coda</string>

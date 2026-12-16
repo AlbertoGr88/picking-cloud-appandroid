@@ -2,7 +2,7 @@
 <android.support.design.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:id="@id/ordiniCoordinatorLayout" android:layout_width="match_parent" android:layout_height="match_parent">
     <include android:layout_width="match_parent" android:layout_height="wrap_content" layout="@layout/toolbar">
     </include>
-    <LinearLayout android:orientation="vertical" android:focusable="true" android:focusableInTouchMode="true" android:layout_width="match_parent" android:layout_height="wrap_content" app:layout_behavior="@string/appbar_scrolling_view_behavior">
+    <LinearLayout android:orientation="vertical" android:focusable="true" android:focusableInTouchMode="true" android:layout_width="match_parent" android:layout_height="match_parent" app:layout_behavior="@string/appbar_scrolling_view_behavior">
         <LinearLayout android:orientation="horizontal" android:gravity="center_vertical" android:layout_width="match_parent" android:layout_height="wrap_content">
             <EditText android:textSize="16sp" android:id="@id/searchEditText" android:clickable="true" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:foreground="?android:attr/selectableItemBackground" android:hint="@string/cerca_per_codice" android:ems="10" android:singleLine="true" android:inputType="text" android:imeOptions="actionSearch|flagNoExtractUi" android:textAlignment="center">
             </EditText>
@@ -19,8 +19,10 @@
             <TextView android:id="@id/btn_quick_select_clear" android:textSize="11sp" android:textStyle="bold" android:textColor="#475569" android:background="@drawable/rectangle_xs" android:paddingLeft="8dp" android:paddingRight="8dp" android:paddingTop="4dp" android:paddingBottom="4dp" android:clickable="true" android:focusable="false" android:text="Azzera" android:layout_width="wrap_content" android:layout_height="wrap_content">
             </TextView>
         </LinearLayout>
-        <android.support.v7.widget.RecyclerView android:id="@id/ordini_recycler_view" android:scrollbars="vertical" android:layout_width="match_parent" android:layout_height="wrap_content">
-        </android.support.v7.widget.RecyclerView>
+        <android.support.v4.widget.SwipeRefreshLayout android:id="@+id/ordini_swipe_refresh" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+            <android.support.v7.widget.RecyclerView android:id="@id/ordini_recycler_view" android:scrollbars="vertical" android:layout_width="match_parent" android:layout_height="match_parent">
+            </android.support.v7.widget.RecyclerView>
+        </android.support.v4.widget.SwipeRefreshLayout>
     </LinearLayout>
     <ProgressBar android:id="@id/progressBar" style="@style/ProgressBar">
     </ProgressBar>

@@ -5,6 +5,8 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.IOException;
+import java.util.Iterator;
+import java.util.Set;
 
 import cloud.picking.app.pickingcloud.helper.SharedPref;
 import cloud.picking.app.pickingcloud.helper.Utils;
@@ -20,20 +22,24 @@ public class Collo {
     }
 
     public boolean clear() {
-        colli = new JSONObject();
-        try {
-            return Utils.createOrWriteFile(getPath(), colli.toString());
-        } catch (IOException e) {
-            e.printStackTrace();
-            return false;
+        synchronized (Collo.class) {
+            colli = new JSONObject();
+            try {
+                return Utils.createOrWriteFile(getPath(), colli.toString());
+            } catch (IOException e) {
+                e.printStackTrace();
+                return false;
+            }
         }
     }
 
     public JSONObject get() {
-        if (colli == null) {
-            load();
+        synchronized (Collo.class) {
+            if (colli == null) {
+                load();
+            }
+            return colli;
         }
-        return colli;
     }
 
     public String getPath() {
@@ -41,18 +47,62 @@ public class Collo {
     }
 
     public Collo load() {
-        try {
-            String content = Utils.readFromFile(getPath());
-            if (content == null || content.trim().isEmpty()) {
+        synchronized (Collo.class) {
+            try {
+                String content = Utils.readFromFile(getPath());
+                if (content == null || content.trim().isEmpty()) {
+                    colli = new JSONObject();
+                } else {
+                    colli = new JSONObject(content);
+                }
+            } catch (JSONException e) {
+                e.printStackTrace();
                 colli = new JSONObject();
-            } else {
-                colli = new JSONObject(content);
             }
-        } catch (JSONException e) {
-            e.printStackTrace();
-            colli = new JSONObject();
+            return this;
         }
-        return this;
+    }
+
+    public boolean applyServerDownloadSafely(JSONObject serverColli, Set<String> preserveOrderIds) {
+        synchronized (Collo.class) {
+            if (colli == null) {
+                load();
+            }
+            JSONObject merged = new JSONObject();
+            if (serverColli != null) {
+                Iterator<String> keys = serverColli.keys();
+                while (keys.hasNext()) {
+                    String key = keys.next();
+                    try {
+                        merged.put(key, serverColli.get(key));
+                    } catch (JSONException e) {
+                        e.printStackTrace();
+                    }
+                }
+            }
+            if (preserveOrderIds != null && !preserveOrderIds.isEmpty() && colli != null) {
+                for (String ido : preserveOrderIds) {
+                    if (ido != null && colli.has(ido)) {
+                        try {
+                            merged.put(ido, colli.get(ido));
+                        } catch (JSONException e) {
+                            e.printStackTrace();
+                        }
+                    }
+                }
+            }
+            colli = merged;
+            try {
+                boolean written = Utils.createOrWriteFile(getPath(), colli.toString());
+                if (written && (preserveOrderIds == null || preserveOrderIds.isEmpty())) {
+                    this.sharedPref.setColliUpdated(false);
+                }
+                return written;
+            } catch (IOException e) {
+                e.printStackTrace();
+                return false;
+            }
+        }
     }
 
     public boolean setColliOrdine(String idOrdine, JSONArray colliArray) {
@@ -60,22 +110,24 @@ public class Collo {
     }
 
     public boolean save(String idOrdine, JSONArray colliArray) {
-        if (colli == null) {
-            load();
-        }
-        try {
-            colli.put(idOrdine, colliArray);
-            boolean written = Utils.createOrWriteFile(getPath(), colli.toString());
-            if (written) {
-                this.sharedPref.setColliUpdated(true);
+        synchronized (Collo.class) {
+            if (colli == null) {
+                load();
             }
-            return written;
-        } catch (JSONException e) {
-            e.printStackTrace();
-            return false;
-        } catch (IOException e) {
-            e.printStackTrace();
-            return false;
+            try {
+                colli.put(idOrdine, colliArray);
+                boolean written = Utils.createOrWriteFile(getPath(), colli.toString());
+                if (written) {
+                    this.sharedPref.setColliUpdated(true);
+                }
+                return written;
+            } catch (JSONException e) {
+                e.printStackTrace();
+                return false;
+            } catch (IOException e) {
+                e.printStackTrace();
+                return false;
+            }
         }
     }
 }

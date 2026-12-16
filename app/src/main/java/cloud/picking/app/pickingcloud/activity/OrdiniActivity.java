@@ -9,6 +9,7 @@ import android.graphics.drawable.Drawable;
 import android.os.AsyncTask;
 import android.os.Bundle;
 import android.support.v4.content.ContextCompat;
+import android.support.v4.widget.SwipeRefreshLayout;
 import android.support.v7.app.AlertDialog;
 import android.support.v7.app.AppCompatActivity;
 import android.support.v7.widget.DefaultItemAnimator;
@@ -29,6 +30,8 @@ import android.widget.EditText;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
+import com.android.volley.error.TimeoutError;
+
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -39,6 +42,7 @@ import cloud.picking.app.pickingcloud.R;
 import cloud.picking.app.pickingcloud.adapter.OrdiniAdapter;
 import cloud.picking.app.pickingcloud.helper.SeparatorDecoration;
 import cloud.picking.app.pickingcloud.helper.SharedPref;
+import cloud.picking.app.pickingcloud.helper.SyncManager;
 import cloud.picking.app.pickingcloud.helper.UpdatesTracker;
 import cloud.picking.app.pickingcloud.helper.Utils;
 import cloud.picking.app.pickingcloud.model.Ordine;
@@ -54,6 +58,7 @@ public class OrdiniActivity extends AppCompatActivity {
     private OrdiniAdapter mAdapter;
     private RecyclerView.LayoutManager mLayoutManager;
     private RecyclerView mRecyclerView;
+    private SwipeRefreshLayout swipeRefreshLayout;
     private ProgressBar progress;
     private EditText searchEditText;
     private TextView btnFilterPriorita;
@@ -76,7 +81,9 @@ public class OrdiniActivity extends AppCompatActivity {
         @Override
         protected void onPreExecute() {
             super.onPreExecute();
-            OrdiniActivity.this.progress.setVisibility(View.VISIBLE);
+            if (OrdiniActivity.this.swipeRefreshLayout == null || !OrdiniActivity.this.swipeRefreshLayout.isRefreshing()) {
+                OrdiniActivity.this.progress.setVisibility(View.VISIBLE);
+            }
         }
 
         @Override
@@ -409,6 +416,16 @@ public class OrdiniActivity extends AppCompatActivity {
         boolean keyboardVisible = sp.isKeyboardVisible();
 
         this.progress = (ProgressBar) findViewById(R.id.progressBar);
+        this.swipeRefreshLayout = (SwipeRefreshLayout) findViewById(R.id.ordini_swipe_refresh);
+        if (this.swipeRefreshLayout != null) {
+            this.swipeRefreshLayout.setColorSchemeResources(R.color.primaryColor, R.color.primaryDarkColor);
+            this.swipeRefreshLayout.setOnRefreshListener(new SwipeRefreshLayout.OnRefreshListener() {
+                @Override
+                public void onRefresh() {
+                    OrdiniActivity.this.refreshOrdiniFromServer();
+                }
+            });
+        }
         RecyclerView rv = (RecyclerView) findViewById(R.id.ordini_recycler_view);
         this.mRecyclerView = rv;
         rv.setHasFixedSize(true);
@@ -425,6 +442,9 @@ public class OrdiniActivity extends AppCompatActivity {
             @Override
             public void onModalitaPrelievoChange(boolean enabled) {
                 OrdiniActivity.this.isModalitaPrelievoActive = enabled;
+                if (OrdiniActivity.this.swipeRefreshLayout != null) {
+                    OrdiniActivity.this.swipeRefreshLayout.setEnabled(!enabled);
+                }
                 if (OrdiniActivity.this.actionViewOrder != null) {
                     OrdiniActivity.this.actionViewOrder.setVisible(enabled);
                 }
@@ -718,6 +738,54 @@ public class OrdiniActivity extends AppCompatActivity {
     public boolean dispatchTouchEvent(MotionEvent ev) {
         Utils.handleAutoHideKeyboardOnTouch(this, ev);
         return super.dispatchTouchEvent(ev);
+    }
+
+    private void refreshOrdiniFromServer() {
+        SyncManager.syncOrders(this.c, new SyncManager.SyncCallback() {
+            @Override
+            public void onSuccess(SyncManager.SyncResult result) {
+                if (OrdiniActivity.this.isFinishing() || OrdiniActivity.this.isDestroyed()) {
+                    return;
+                }
+                if (OrdiniActivity.this.swipeRefreshLayout != null) {
+                    OrdiniActivity.this.swipeRefreshLayout.setRefreshing(false);
+                }
+                UpdatesTracker.cancelRefreshOrdiniActivity();
+                if (OrdiniActivity.this.mAdapter != null) {
+                    OrdiniActivity.this.mAdapter.resetItemStateArray();
+                }
+                new CaricaOrdini().execute();
+                Utils.showToast(OrdiniActivity.this.c, R.string.ordini_aggiornati);
+            }
+
+            @Override
+            public void onError(SyncManager.SyncError error) {
+                if (OrdiniActivity.this.isFinishing() || OrdiniActivity.this.isDestroyed()) {
+                    return;
+                }
+                if (OrdiniActivity.this.swipeRefreshLayout != null) {
+                    OrdiniActivity.this.swipeRefreshLayout.setRefreshing(false);
+                }
+                if (error != null && error.stage == SyncManager.Stage.NO_CONNECTION) {
+                    Utils.showToast(OrdiniActivity.this.c, R.string.non_sei_connesso);
+                } else if (error != null && error.stage == SyncManager.Stage.BUSY) {
+                    Utils.showToast(OrdiniActivity.this.c, R.string.sincronizzazione_gia_in_corso);
+                } else if (error != null && error.volleyError != null && error.volleyError.getClass().equals(TimeoutError.class)) {
+                    Utils.showToast(OrdiniActivity.this.c, R.string.errore_timeout, 1);
+                } else if (error != null && error.stage == SyncManager.Stage.DOWNLOAD) {
+                    Utils.showToast(OrdiniActivity.this.c, R.string.errore_download_riprova, 1);
+                } else {
+                    Utils.showToast(OrdiniActivity.this.c, R.string.errore_riprova, 1);
+                }
+                if ((error != null && error.uploadSucceeded) || UpdatesTracker.isToRefreshOrdiniActivity()) {
+                    UpdatesTracker.cancelRefreshOrdiniActivity();
+                    if (OrdiniActivity.this.mAdapter != null) {
+                        OrdiniActivity.this.mAdapter.resetItemStateArray();
+                    }
+                    new CaricaOrdini().execute();
+                }
+            }
+        });
     }
 
     @Override

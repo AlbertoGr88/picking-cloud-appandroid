@@ -8,7 +8,11 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import cloud.picking.app.pickingcloud.helper.SharedPref;
 import cloud.picking.app.pickingcloud.helper.UpdatesTracker;
@@ -19,6 +23,161 @@ public class Ordine {
     private static final String TAG = "Ordine";
     private static JSONArray ordini = null;
     private SharedPref sharedPref;
+
+    public static class ReconcileResult {
+        public final JSONArray ordersToUpload;
+        public final int discardedStaleOpenCount;
+        public final int mergedOpenCount;
+
+        public ReconcileResult(JSONArray ordersToUpload, int discardedStaleOpenCount, int mergedOpenCount) {
+            this.ordersToUpload = ordersToUpload;
+            this.discardedStaleOpenCount = discardedStaleOpenCount;
+            this.mergedOpenCount = mergedOpenCount;
+        }
+    }
+
+    public static boolean isOrderClosed(JSONObject item) {
+        if (item == null) {
+            return false;
+        }
+        String stato = item.has("StatoOrdine") ? item.optString("StatoOrdine", "0") : item.optString("cmp", "0");
+        return "1".equals(stato);
+    }
+
+    public static boolean isOrderUpdated(JSONObject item) {
+        if (item == null) {
+            return false;
+        }
+        String upd = item.has("updated") ? item.optString("updated", "0") : item.optString("mod", "0");
+        return "1".equals(upd);
+    }
+
+    private static float parseFloatSafe(String raw) {
+        if (raw == null) {
+            return 0.0f;
+        }
+        String clean = raw.trim().replace(',', '.');
+        return Utils.isFloat(clean) ? Utils.floatRound(Float.parseFloat(clean), 3) : 0.0f;
+    }
+
+    private static String getLineId(JSONObject riga) {
+        if (riga == null) {
+            return "";
+        }
+        return riga.has("IdRigaOrdine") ? riga.optString("IdRigaOrdine", "") : riga.optString("IdRiga", "");
+    }
+
+    private static JSONArray getLinesArray(JSONObject order) {
+        if (order == null) {
+            return null;
+        }
+        return order.has("prodotti") ? order.optJSONArray("prodotti") : order.optJSONArray("prd");
+    }
+
+    private static JSONObject cloneJsonObject(JSONObject source) {
+        if (source == null) {
+            return null;
+        }
+        try {
+            return new JSONObject(source.toString());
+        } catch (JSONException e) {
+            e.printStackTrace();
+            return source;
+        }
+    }
+
+    private static class OpenMergeOutcome {
+        final JSONObject mergedOrder;
+        final boolean hasGenuineProgress;
+
+        OpenMergeOutcome(JSONObject mergedOrder, boolean hasGenuineProgress) {
+            this.mergedOrder = mergedOrder;
+            this.hasGenuineProgress = hasGenuineProgress;
+        }
+    }
+
+    private static OpenMergeOutcome mergeOpenOrderWithServer(JSONObject localOrder, JSONObject serverOrder) {
+        JSONObject merged = cloneJsonObject(serverOrder);
+        if (merged == null) {
+            return new OpenMergeOutcome(cloneJsonObject(localOrder), true);
+        }
+        boolean hasGenuineProgress = false;
+        try {
+            JSONArray localLines = getLinesArray(localOrder);
+            Map<String, JSONObject> localLinesById = new HashMap<>();
+            if (localLines != null) {
+                for (int i = 0; i < localLines.length(); i++) {
+                    JSONObject lr = localLines.optJSONObject(i);
+                    if (lr != null) {
+                        String idRiga = getLineId(lr);
+                        if (!idRiga.isEmpty()) {
+                            localLinesById.put(idRiga, lr);
+                        }
+                    }
+                }
+            }
+
+            String linesKey = merged.has("prodotti") ? "prodotti" : (merged.has("prd") ? "prd" : "prodotti");
+            JSONArray serverLines = merged.optJSONArray(linesKey);
+            if (serverLines != null) {
+                for (int i = 0; i < serverLines.length(); i++) {
+                    JSONObject sr = serverLines.optJSONObject(i);
+                    if (sr == null) {
+                        continue;
+                    }
+                    String idRiga = getLineId(sr);
+                    JSONObject lr = localLinesById.get(idRiga);
+                    if (lr == null) {
+                        continue;
+                    }
+                    float serverScan = parseFloatSafe(sr.optString("Scannerizzato", "0"));
+                    float localScan = parseFloatSafe(lr.optString("Scannerizzato", "0"));
+                    float mergedScan = Utils.floatRound(Math.max(serverScan, localScan), 3);
+                    if (mergedScan > serverScan + 0.0005f) {
+                        sr.put("Scannerizzato", String.valueOf(mergedScan));
+                        sr.put("updated", "1");
+                        String forzaScan = lr.optString("forza_scan", "");
+                        if (!forzaScan.isEmpty()) {
+                            sr.put("forza_scan", forzaScan);
+                        }
+                        serverLines.put(i, sr);
+                        hasGenuineProgress = true;
+                    } else if (sr.has("updated")) {
+                        sr.put("updated", "0");
+                        serverLines.put(i, sr);
+                    }
+                }
+                merged.put(linesKey, serverLines);
+            }
+
+            String localColli = localOrder.optString("NumeroColli", "").trim();
+            String serverColli = serverOrder.optString("NumeroColli", "").trim();
+            if (!localColli.isEmpty() && !"0".equals(localColli) && !localColli.equals(serverColli)) {
+                merged.put("NumeroColli", localColli);
+                hasGenuineProgress = true;
+            }
+
+            String localNote = localOrder.optString("Note", "").trim();
+            String serverNote = serverOrder.optString("Note", "").trim();
+            if (!localNote.isEmpty() && !localNote.equals(serverNote)) {
+                merged.put("Note", localNote);
+                hasGenuineProgress = true;
+            }
+
+            if (localOrder.has("modalita_prelievo")) {
+                merged.put("modalita_prelievo", localOrder.optInt("modalita_prelievo", -1));
+            }
+
+            merged.put("StatoOrdine", "0");
+            merged.put("updated", hasGenuineProgress ? "1" : "0");
+            if (merged.has("mod")) {
+                merged.put("mod", hasGenuineProgress ? "1" : "0");
+            }
+        } catch (JSONException e) {
+            e.printStackTrace();
+        }
+        return new OpenMergeOutcome(merged, hasGenuineProgress);
+    }
 
     public Ordine(SharedPref sharedPref) {
         this.sharedPref = sharedPref;
@@ -306,6 +465,258 @@ public class Ordine {
             }
         }
         return removed;
+    }
+
+    public boolean hasOpenUpdatedOrders() {
+        synchronized (Ordine.class) {
+            if (ordini == null) {
+                load();
+            }
+            for (int i = 0; i < ordini.length(); i++) {
+                JSONObject item = ordini.optJSONObject(i);
+                if (item != null && isOrderUpdated(item) && !isOrderClosed(item)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    public Set<String> getUnsyncedOrderIds() {
+        synchronized (Ordine.class) {
+            if (ordini == null) {
+                load();
+            }
+            Set<String> ids = new HashSet<>();
+            for (int i = 0; i < ordini.length(); i++) {
+                JSONObject item = ordini.optJSONObject(i);
+                if (item != null && isOrderUpdated(item)) {
+                    String ido = item.optString("ido", "");
+                    if (!ido.isEmpty()) {
+                        ids.add(ido);
+                    }
+                }
+            }
+            return ids;
+        }
+    }
+
+    /**
+     * Soluzione 2: prima di inviare ordini aperti/parziali (StatoOrdine == "0"),
+     * li confronta con la lista ordini appena scaricata dal server:
+     * - se un ordine aperto locale non è più aperto sul server (già chiuso da un altro terminale),
+     *   viene scartato localmente e NON inviato;
+     * - se è ancora aperto sul server, fonde le righe con max(server, locale) evitando
+     *   di sovrascrivere al ribasso eventuali quantità già prelevate altrove.
+     * Gli ordini chiusi esplicitamente su questo terminale (StatoOrdine == "1") restano sempre in coda upload.
+     */
+    public ReconcileResult reconcileOpenOrdersWithServer(JSONArray serverOrders) {
+        synchronized (Ordine.class) {
+            if (ordini == null) {
+                load();
+            }
+            Map<String, JSONObject> serverOpenById = new HashMap<>();
+            if (serverOrders != null) {
+                for (int i = 0; i < serverOrders.length(); i++) {
+                    JSONObject so = serverOrders.optJSONObject(i);
+                    if (so != null && !isOrderClosed(so)) {
+                        String ido = so.optString("ido", "");
+                        if (!ido.isEmpty()) {
+                            serverOpenById.put(ido, so);
+                        }
+                    }
+                }
+            }
+
+            JSONArray nextLocal = new JSONArray();
+            JSONArray ordersToUpload = new JSONArray();
+            int discardedStaleOpenCount = 0;
+            int mergedOpenCount = 0;
+            boolean localChanged = false;
+
+            for (int i = 0; i < ordini.length(); i++) {
+                JSONObject local = ordini.optJSONObject(i);
+                if (local == null) {
+                    continue;
+                }
+                if (!isOrderUpdated(local)) {
+                    nextLocal.put(local);
+                    continue;
+                }
+                if (isOrderClosed(local)) {
+                    nextLocal.put(local);
+                    ordersToUpload.put(cloneJsonObject(local));
+                    continue;
+                }
+
+                // Ordine aperto/parziale modificato localmente
+                String ido = local.optString("ido", "");
+                JSONObject serverOpen = serverOpenById.get(ido);
+                if (serverOpen == null) {
+                    // Non è più aperto sul server (chiuso/evaso da un altro terminale) -> scarta!
+                    discardedStaleOpenCount++;
+                    localChanged = true;
+                } else {
+                    OpenMergeOutcome outcome = mergeOpenOrderWithServer(local, serverOpen);
+                    nextLocal.put(outcome.mergedOrder);
+                    if (outcome.hasGenuineProgress) {
+                        ordersToUpload.put(cloneJsonObject(outcome.mergedOrder));
+                        mergedOpenCount++;
+                    }
+                    localChanged = true;
+                }
+            }
+
+            if (localChanged) {
+                ordini = nextLocal;
+                try {
+                    UpdatesTracker.refreshOrdiniActivity();
+                    Utils.writeToFile(getPath(), ordini.toString());
+                } catch (IOException e) {
+                    e.printStackTrace();
+                }
+            }
+            return new ReconcileResult(ordersToUpload, discardedStaleOpenCount, mergedOpenCount);
+        }
+    }
+
+    /**
+     * Marca come sincronizzato un batch di ordini confermati dal server:
+     * - rimuove gli ordini chiusi (StatoOrdine == "1");
+     * - azzera updated="0" (ordine e righe) per gli ordini aperti/parziali (StatoOrdine == "0").
+     */
+    public boolean markBatchSynced(List<String> syncedIds) {
+        if (syncedIds == null || syncedIds.isEmpty()) {
+            return false;
+        }
+        synchronized (Ordine.class) {
+            if (ordini == null) {
+                load();
+            }
+            Set<String> idSet = new HashSet<>(syncedIds);
+            JSONArray filtered = new JSONArray();
+            boolean changed = false;
+
+            for (int i = 0; i < ordini.length(); i++) {
+                JSONObject item = ordini.optJSONObject(i);
+                if (item == null) {
+                    continue;
+                }
+                String ido = item.optString("ido", "");
+                if (!idSet.contains(ido)) {
+                    filtered.put(item);
+                    continue;
+                }
+                if (isOrderClosed(item)) {
+                    changed = true;
+                } else {
+                    try {
+                        item.put("updated", "0");
+                        if (item.has("mod")) {
+                            item.put("mod", "0");
+                        }
+                        JSONArray prd = getLinesArray(item);
+                        if (prd != null) {
+                            for (int j = 0; j < prd.length(); j++) {
+                                JSONObject riga = prd.optJSONObject(j);
+                                if (riga != null && riga.has("updated")) {
+                                    riga.put("updated", "0");
+                                    prd.put(j, riga);
+                                }
+                            }
+                        }
+                    } catch (JSONException e) {
+                        e.printStackTrace();
+                    }
+                    filtered.put(item);
+                    changed = true;
+                }
+            }
+
+            if (changed) {
+                ordini = filtered;
+                try {
+                    UpdatesTracker.refreshOrdiniActivity();
+                    Utils.writeToFile(getPath(), ordini.toString());
+                } catch (IOException e) {
+                    e.printStackTrace();
+                }
+            }
+            return changed;
+        }
+    }
+
+    /**
+     * Applica in sicurezza gli ordini scaricati dal server:
+     * - preserva eventuali ordini chiusi locali ancora non inviati (updated == "1", StatoOrdine == "1");
+     * - preserva eventuali ordini aperti locali ancora non inviati solo se sono ancora aperti sul server
+     *   (fondendo le righe con max(server, locale)); se risultano già chiusi/rimossi sul server li scarta.
+     */
+    public boolean applyServerDownloadSafely(JSONArray serverOrders) {
+        synchronized (Ordine.class) {
+            if (ordini == null) {
+                load();
+            }
+            Map<String, JSONObject> unsyncedClosed = new HashMap<>();
+            Map<String, JSONObject> unsyncedOpen = new HashMap<>();
+            for (int i = 0; i < ordini.length(); i++) {
+                JSONObject local = ordini.optJSONObject(i);
+                if (local == null || !isOrderUpdated(local)) {
+                    continue;
+                }
+                String ido = local.optString("ido", "");
+                if (ido.isEmpty()) {
+                    continue;
+                }
+                if (isOrderClosed(local)) {
+                    unsyncedClosed.put(ido, local);
+                } else {
+                    unsyncedOpen.put(ido, local);
+                }
+            }
+
+            JSONArray mergedResult = new JSONArray();
+            Set<String> addedIds = new HashSet<>();
+            if (serverOrders != null) {
+                for (int i = 0; i < serverOrders.length(); i++) {
+                    JSONObject serverOrd = serverOrders.optJSONObject(i);
+                    if (serverOrd == null) {
+                        continue;
+                    }
+                    String ido = serverOrd.optString("ido", "");
+                    if (!ido.isEmpty() && unsyncedClosed.containsKey(ido)) {
+                        mergedResult.put(unsyncedClosed.get(ido));
+                        addedIds.add(ido);
+                    } else if (!ido.isEmpty() && !isOrderClosed(serverOrd) && unsyncedOpen.containsKey(ido)) {
+                        OpenMergeOutcome outcome = mergeOpenOrderWithServer(unsyncedOpen.get(ido), serverOrd);
+                        mergedResult.put(outcome.mergedOrder);
+                        addedIds.add(ido);
+                    } else {
+                        mergedResult.put(serverOrd);
+                        if (!ido.isEmpty()) {
+                            addedIds.add(ido);
+                        }
+                    }
+                }
+            }
+
+            // Mantieni eventuali ordini chiusi offline che non erano nella risposta server
+            for (Map.Entry<String, JSONObject> entry : unsyncedClosed.entrySet()) {
+                if (!addedIds.contains(entry.getKey())) {
+                    mergedResult.put(entry.getValue());
+                }
+            }
+
+            ordini = mergedResult;
+            try {
+                UpdatesTracker.refreshOrdiniActivity();
+                Utils.writeToFile(getPath(), ordini.toString());
+                return true;
+            } catch (IOException e) {
+                e.printStackTrace();
+                return false;
+            }
+        }
     }
 
     public String getPath() {
@@ -709,22 +1120,26 @@ public class Ordine {
     }
 
     public Ordine load() {
-        try {
-            String content = Utils.readFromFile(getPath());
-            if (content == null || content.trim().isEmpty()) {
+        synchronized (Ordine.class) {
+            try {
+                String content = Utils.readFromFile(getPath());
+                if (content == null || content.trim().isEmpty()) {
+                    ordini = new JSONArray();
+                } else {
+                    ordini = new JSONArray(content);
+                }
+            } catch (JSONException e) {
+                e.printStackTrace();
                 ordini = new JSONArray();
-            } else {
-                ordini = new JSONArray(content);
             }
-        } catch (JSONException e) {
-            e.printStackTrace();
-            ordini = new JSONArray();
+            return this;
         }
-        return this;
     }
 
     public void reload() {
-        ordini = null;
-        load();
+        synchronized (Ordine.class) {
+            ordini = null;
+            load();
+        }
     }
 }

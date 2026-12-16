@@ -39,6 +39,7 @@ import cloud.picking.app.pickingcloud.fragments.ProdottiOrdineFragment;
 import cloud.picking.app.pickingcloud.helper.Ajax;
 import cloud.picking.app.pickingcloud.helper.Api;
 import cloud.picking.app.pickingcloud.helper.SharedPref;
+import cloud.picking.app.pickingcloud.helper.SyncManager;
 import cloud.picking.app.pickingcloud.helper.UpdatesTracker;
 import cloud.picking.app.pickingcloud.helper.Utils;
 import cloud.picking.app.pickingcloud.helper.VolleyController;
@@ -368,85 +369,34 @@ public class PickingActivity extends AppCompatActivity implements ProdottiOrdine
     }
 
     private void sync() {
-        if (!Utils.isConnected(this.c)) {
-            Utils.showToast(this.c, R.string.errore_sincronizzazione_ordine, 1);
-            showProgress(false);
-            finish();
-            return;
-        }
-
-        final ArrayList<String> syncedOrderIds = new ArrayList<>();
-        JSONObject payload = new JSONObject();
-        try {
-            JSONArray anagrafiche = new JSONArray();
-            this.ordineModel.load();
-            JSONArray ordiniDaInviare = this.ordineModel.getDaSincronizzare();
-            JSONObject batchColli = new JSONObject();
-            this.colloModel.load();
-            JSONObject allColli = this.colloModel.get();
-            for (int i = 0; i < ordiniDaInviare.length(); i++) {
-                JSONObject ordObj = ordiniDaInviare.optJSONObject(i);
-                if (ordObj != null) {
-                    String ido = ordObj.optString("ido", "");
-                    if (!ido.isEmpty()) {
-                        syncedOrderIds.add(ido);
-                        if (allColli != null && allColli.has(ido)) {
-                            batchColli.put(ido, allColli.get(ido));
-                        }
-                    }
+        showProgress(true);
+        SyncManager.syncOrders(this.c, new SyncManager.SyncCallback() {
+            @Override
+            public void onSuccess(SyncManager.SyncResult result) {
+                UpdatesTracker.refreshOrdiniActivity();
+                Utils.showToast(PickingActivity.this.c, R.string.ordine_sincronizzato);
+                if (!PickingActivity.this.isFinishing() && !PickingActivity.this.isDestroyed()) {
+                    PickingActivity.this.showProgress(false);
+                    PickingActivity.this.finish();
                 }
             }
-            payload.put("ordini", ordiniDaInviare);
-            payload.put("colli", batchColli);
-            anagrafiche.put("ordini");
 
-            payload.put("anagrafiche", anagrafiche);
-        } catch (JSONException e) {
-            e.printStackTrace();
-        }
-
-        Ajax req = new Ajax(this.c, Api.sync(), new Ajax.Callback() {
             @Override
-            public void onResponse(JSONObject response) {
-                try {
-                    if (response.optBoolean("response", false)) {
-                        PickingActivity.this.sharedPref.applyServerDailyStats(response.optJSONObject("stats_oggi"));
-                        String lastSync = response.optString("ultima_sincronizzazione", "");
-                        if (!lastSync.isEmpty()) {
-                            PickingActivity.this.sharedPref.lastSync(lastSync);
-                        } else {
-                            PickingActivity.this.sharedPref.lastSync(
-                                    DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM).format(new Date()));
-                        }
-                        PickingActivity.this.ordineModel.getDaSincronizzareRemove(syncedOrderIds);
-                        PickingActivity.this.sharedPref.setColliUpdated(false);
-                        Utils.showToast(PickingActivity.this.c, R.string.ordine_sincronizzato);
-                    } else {
-                        Utils.showToast(PickingActivity.this.c, R.string.errore_sincronizzazione_ordine, 1);
-                    }
-                } catch (Exception e) {
-                    e.printStackTrace();
-                }
-                PickingActivity.this.showProgress(false);
-                PickingActivity.this.finish();
-            }
-        }, new Ajax.ErrorCallback() {
-            @Override
-            public void onError(VolleyError error) {
-                if (error != null && error.getClass().equals(TimeoutError.class)) {
+            public void onError(SyncManager.SyncError error) {
+                UpdatesTracker.refreshOrdiniActivity();
+                if (error != null && error.uploadSucceeded) {
+                    Utils.showToast(PickingActivity.this.c, R.string.ordine_inviato_errore_download, 1);
+                } else if (error != null && error.volleyError != null && error.volleyError.getClass().equals(TimeoutError.class)) {
                     Utils.showToast(PickingActivity.this.c, R.string.errore_timeout, 1);
                 } else {
                     Utils.showToast(PickingActivity.this.c, R.string.errore_sincronizzazione_ordine, 1);
                 }
-                PickingActivity.this.showProgress(false);
-                PickingActivity.this.finish();
+                if (!PickingActivity.this.isFinishing() && !PickingActivity.this.isDestroyed()) {
+                    PickingActivity.this.showProgress(false);
+                    PickingActivity.this.finish();
+                }
             }
         });
-
-        req.addStringParam("json", payload.toString());
-        req.setRetryPolicy(new DefaultRetryPolicy(15000, 1, 1.0f));
-        req.setShouldCache(false);
-        VolleyController.getInstance(this.c).addToRequestQueue(req);
     }
 
     public void aggiornaModalitaPrelievo(int modalita, String unused) {
