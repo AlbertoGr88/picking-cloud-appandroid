@@ -325,6 +325,11 @@ public class PickProdottoFragment extends Fragment {
         if (this.salva == null) {
             return;
         }
+        Float maxAddable = getMaxAddableQty();
+        if (maxAddable != null && maxAddable <= 0.0f) {
+            this.salva.setText("Conferma (0)");
+            return;
+        }
         Float pending = getFloatQuantita();
         if (pending != null && pending > 0.0f) {
             this.salva.setText("Salva (+" + Utils.formatQuantity(pending, this.qty) + ")");
@@ -546,12 +551,17 @@ public class PickProdottoFragment extends Fragment {
 
         if (matchesProduct(this.item, barcode)) {
             showPickForm(true, "0");
-            if (this.sharedPref.isAutoAddQty()) {
-                Float maxAddable = getMaxAddableQty();
+            Float maxAddable = getMaxAddableQty();
+            if (maxAddable <= 0.0f) {
+                setQuantita(0.0f);
+                String evasaLbl = Utils.formatQuantity(this.scannerizzato, this.qty);
+                String qtyLbl = Utils.formatQuantity(this.qty);
+                Utils.showToast(this.c, "Prodotto verificato (già completo " + evasaLbl + "/" + qtyLbl + ")");
+            } else if (this.sharedPref.isAutoAddQty()) {
                 Float current = getFloatQuantita();
                 float base = current == null ? 0.0f : current;
                 float remainingToAdd = Utils.floatRound(maxAddable - base, 3);
-                if (maxAddable <= 0.0f || remainingToAdd <= 0.0f) {
+                if (remainingToAdd <= 0.0f) {
                     setQuantita(maxAddable);
                     notifyMaxQtyExceeded(maxAddable);
                 } else {
@@ -943,13 +953,14 @@ public class PickProdottoFragment extends Fragment {
             focusSearchBox();
             return;
         }
-        if (currentQty <= 0.0f) {
+        Float maxAddable = getMaxAddableQty();
+        boolean isAlreadyComplete = maxAddable != null && maxAddable <= 0.0f;
+        if (currentQty <= 0.0f && !isAlreadyComplete) {
             Utils.showToast(this.c, "Inserisci una quantità maggiore di 0");
             Utils.playErrorTone();
             focusSearchBox();
             return;
         }
-        Float maxAddable = getMaxAddableQty();
         if (currentQty > maxAddable) {
             setQuantita(maxAddable);
             notifyMaxQtyExceeded(maxAddable);
@@ -959,6 +970,10 @@ public class PickProdottoFragment extends Fragment {
         this.isSaving = true;
         if (this.salva != null) {
             this.salva.setEnabled(false);
+        }
+        if (isAlreadyComplete && currentQty <= 0.0f) {
+            this.pickingActivity.onProdottoVerificatoZero(onAfterSave);
+            return;
         }
         aggiornaOrdine(forzaScan, onAfterSave);
     }

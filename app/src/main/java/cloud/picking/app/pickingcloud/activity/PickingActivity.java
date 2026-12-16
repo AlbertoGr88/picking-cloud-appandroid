@@ -99,6 +99,9 @@ public class PickingActivity extends AppCompatActivity implements ProdottiOrdine
         @Override
         protected void onPostExecute(Boolean result) {
             super.onPostExecute(result);
+            if (PickingActivity.this.isFinishing() || PickingActivity.this.isDestroyed()) {
+                return;
+            }
             PickingActivity.this.showProgress(false);
         }
     }
@@ -166,6 +169,9 @@ public class PickingActivity extends AppCompatActivity implements ProdottiOrdine
         @Override
         protected void onPostExecute(Boolean result) {
             super.onPostExecute(result);
+            if (PickingActivity.this.isFinishing() || PickingActivity.this.isDestroyed()) {
+                return;
+            }
             PickingActivity.this.showProgress(false);
             boolean success = Boolean.TRUE.equals(result);
             PickProdottoFragment activePick = PickingActivity.this.getActivePickProdottoFragment();
@@ -281,6 +287,9 @@ public class PickingActivity extends AppCompatActivity implements ProdottiOrdine
         @Override
         protected void onPostExecute(Boolean result) {
             super.onPostExecute(result);
+            if (PickingActivity.this.isFinishing() || PickingActivity.this.isDestroyed()) {
+                return;
+            }
             Utils.bindPrioritaBadge(PickingActivity.this.toolbarPrioritaTag, PickingActivity.this.highestPriorityOrdine);
             PickingActivity.this.caricaProdottiOrdineFragment();
             PickingActivity.this.showProgress(false);
@@ -363,9 +372,12 @@ public class PickingActivity extends AppCompatActivity implements ProdottiOrdine
     }
 
     private void caricaProdottiOrdineFragment() {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
         getSupportFragmentManager().beginTransaction()
                 .replace(R.id.fragmentsContainer, new ProdottiOrdineFragment())
-                .commit();
+                .commitAllowingStateLoss();
     }
 
     private void sync() {
@@ -411,6 +423,52 @@ public class PickingActivity extends AppCompatActivity implements ProdottiOrdine
         new AggiornaOrdine(onAfterSave).execute(idOrdine, idRiga, scannerizzato, forzaScan);
     }
 
+    /**
+     * Conferma/verifica con quantità 0 su una riga già completa (evasa == richiesta):
+     * non altera la quantità salvata, avanza al prodotto successivo con autoNext
+     * e propone la chiusura ordine solo quando ci si trova sull'ultimo prodotto e l'ordine è completo.
+     */
+    public void onProdottoVerificatoZero(Runnable onAfterSave) {
+        PickProdottoFragment activePick = getActivePickProdottoFragment();
+        int currentIndex = activePick != null ? activePick.getIndex() : 0;
+        if (activePick != null) {
+            activePick.onSaveFinished(true);
+        }
+        if (onAfterSave != null) {
+            Utils.showToast(this.c, "Prodotto verificato");
+            onAfterSave.run();
+            return;
+        }
+        int totalProdotti = this.prodotti != null ? this.prodotti.length() : 0;
+        boolean isLastProduct = totalProdotti <= 1 || currentIndex >= totalProdotti - 1;
+        if (isLastProduct && isOrdineCompletato()) {
+            if (this.idOrdini != null && this.idOrdini.size() > 1) {
+                mostraFinePrelievoMultiploDialog();
+            } else {
+                new AlertDialog.Builder(this.c)
+                        .setTitle("Ordine Completato")
+                        .setMessage("Tutti gli articoli sono stati prelevati. Vuoi procedere alla Chiusura Ordine?")
+                        .setNegativeButton(android.R.string.no, null)
+                        .setPositiveButton(android.R.string.yes, new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface dialog, int which) {
+                                PickingActivity.this.caricaCompletaOrdineFragment();
+                            }
+                        })
+                        .create()
+                        .show();
+            }
+            return;
+        }
+        Utils.showToast(this.c, "Prodotto verificato");
+        if (this.autoNext && totalProdotti > 1) {
+            int nextPos = currentIndex < totalProdotti - 1
+                    ? (currentIndex + 1)
+                    : findNextIncompleteIndex(currentIndex);
+            reloadPickProdottoFragment(nextPos);
+        }
+    }
+
     private PickProdottoFragment getActivePickProdottoFragment() {
         android.support.v4.app.Fragment current = getSupportFragmentManager().findFragmentByTag(PickProdottoFragment.TAG);
         if (current instanceof PickProdottoFragment && current.isVisible()) {
@@ -420,6 +478,9 @@ public class PickingActivity extends AppCompatActivity implements ProdottiOrdine
     }
 
     private void apriCompletaOrdineFragment() {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
         FragmentTransaction tx = getSupportFragmentManager().beginTransaction();
         if (this.sharedPref.isModuloColliEnabled() && this.idOrdini.size() == 1) {
             tx.replace(R.id.fragmentsContainer, new CompletaOrdineColliFragment());
@@ -427,7 +488,7 @@ public class PickingActivity extends AppCompatActivity implements ProdottiOrdine
             tx.replace(R.id.fragmentsContainer, new CompletaOrdineFragment());
         }
         tx.addToBackStack(null);
-        tx.commit();
+        tx.commitAllowingStateLoss();
     }
 
     public void caricaCompletaOrdineFragment() {
@@ -834,6 +895,9 @@ public class PickingActivity extends AppCompatActivity implements ProdottiOrdine
     }
 
     public void onListFragmentInteraction(int position) {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
         PickProdottoFragment fragment = new PickProdottoFragment();
         Bundle bundle = new Bundle();
         bundle.putInt("position", position);
@@ -842,7 +906,7 @@ public class PickingActivity extends AppCompatActivity implements ProdottiOrdine
         FragmentTransaction tx = getSupportFragmentManager().beginTransaction();
         tx.replace(R.id.fragmentsContainer, fragment, PickProdottoFragment.TAG);
         tx.addToBackStack(PickProdottoFragment.TAG);
-        tx.commit();
+        tx.commitAllowingStateLoss();
     }
 
     public void reloadPickProdottoFragment(int position) {
@@ -850,6 +914,9 @@ public class PickingActivity extends AppCompatActivity implements ProdottiOrdine
     }
 
     public void reloadPickProdottoFragment(int position, String barcode) {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
         android.support.v4.app.Fragment current = getSupportFragmentManager().findFragmentByTag(PickProdottoFragment.TAG);
         if (current instanceof PickProdottoFragment && current.isAdded() && current.getView() != null) {
             ((PickProdottoFragment) current).loadProductAtIndex(position, barcode);
@@ -867,7 +934,7 @@ public class PickingActivity extends AppCompatActivity implements ProdottiOrdine
         FragmentTransaction tx = getSupportFragmentManager().beginTransaction();
         tx.replace(R.id.fragmentsContainer, fragment, PickProdottoFragment.TAG);
         tx.addToBackStack(PickProdottoFragment.TAG);
-        tx.commit();
+        tx.commitAllowingStateLoss();
     }
 
     @Override
