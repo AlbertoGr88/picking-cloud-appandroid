@@ -46,29 +46,31 @@ Opzioni disponibili:
 
 Lo script esegue automaticamente:
 1. Compilazione `assembleRelease` firmata con il keystore di release.
-2. Copia dell'APK in `releases/pickingcloud-<versionName>.apk`.
+2. Copia dell'APK firmato in:
+   - `releases/pickingcloud-<versionName>.bin` *(per upload OTA sul server: l'hosting `www.picking.cloud` blocca il download diretto di `.apk` con `HTTP 403`, mentre `.bin` viene scaricato regolarmente e rinominato in locale dall'app in `pickingcloud-update.apk`)*;
+   - `releases/pickingcloud-<versionName>.apk` *(identico al `.bin`, comodo per la prima installazione manuale/USB su nuovi terminali)*.
 3. Calcolo automatico dell'hash `SHA-256`.
-4. Generazione di `releases/version.json` pronto per il caricamento.
+4. Generazione di `releases/version.json` con `apkUrl` già puntato al file `.bin`.
 
 ### Step 3 — Caricare i file sul server
 Carica nella cartella pubblica `picking.cloud/apk/` entrambi i file generati in `releases/`:
-1. `releases/pickingcloud-<versionName>.apk` → `https://picking.cloud/apk/pickingcloud-<versionName>.apk`
+1. `releases/pickingcloud-<versionName>.bin` → `https://picking.cloud/apk/pickingcloud-<versionName>.bin`
 2. `releases/version.json` → `https://picking.cloud/apk/version.json`
 
-> **Ordine consigliato**: carica **prima l'`.apk`** e **poi `version.json`**, così nessun palmare potrà provare a scaricare un APK non ancora presente sul server.
+> **Ordine consigliato**: carica **prima il `.bin`** e **poi `version.json`**, così nessun palmare potrà provare a scaricare un file non ancora presente sul server.
 
 ### Esempio di `version.json`
 ```json
 {
   "versionCode": 11,
   "versionName": "1.8",
-  "apkUrl": "https://picking.cloud/apk/pickingcloud-1.8.apk",
+  "apkUrl": "https://picking.cloud/apk/pickingcloud-1.8.bin",
   "changelog": "- Descrizione novità 1\n- Descrizione novità 2",
   "mandatory": false,
   "sha256": "<sha256-calcolato-da-build-release.sh>"
 }
 ```
-- `apkUrl` può essere un URL completo oppure solo il nome file relativo (es. `"pickingcloud-1.8.apk"`), che viene risolto rispetto a `https://picking.cloud/apk/`.
+- `apkUrl` può essere un URL completo oppure solo il nome file relativo (es. `"pickingcloud-1.8.bin"`), che viene risolto rispetto a `https://picking.cloud/apk/`.
 - `sha256` è opzionale: se presente, l'app verifica l'integrità del file scaricato prima di lanciare l'installer.
 
 ---
@@ -113,7 +115,7 @@ Il progetto usa Gradle 5.6.4 e JDK/Android SDK nella cartella locale `.android-t
 ## 5. Come testare un aggiornamento OTA su terminale USB
 
 1. Installa sul terminale la build **release** corrente (es. `v1.7`, `versionCode 10`) disinstallando prima l'eventuale build `debug`.
-2. Compila una versione di prova (o incrementa temporaneamente `versionCode` a `11` nel `version.json` sul server) e carica APK + `version.json` su `picking.cloud/apk/`.
+2. Compila una versione di prova (o incrementa temporaneamente `versionCode` a `11` nel `version.json` sul server) e carica `.bin` + `version.json` su `picking.cloud/apk/`.
 3. Apri l'app (o vai in **Impostazioni → Verifica aggiornamenti**):
    - verifica la comparsa del popup con changelog;
    - su Android 8+, verifica il flusso guidato per abilitare `Consenti da questa origine`;

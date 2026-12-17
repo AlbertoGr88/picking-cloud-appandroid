@@ -465,9 +465,12 @@ public class PickProdottoFragment extends Fragment {
         try {
             if (this.item != null) {
                 this.descrizione.setText(this.item.optString("pde", ""));
-                String notesStr = this.item.has("notes") ? this.item.optString("notes", "") : this.item.optString("Notes", "");
-                if (!notesStr.isEmpty()) {
-                    this.notes.setText(notesStr);
+                String notesStr = this.item.has("notes") ? this.item.optString("notes", "").trim() : this.item.optString("Notes", "").trim();
+                if (!notesStr.isEmpty() && !"null".equalsIgnoreCase(notesStr)) {
+                    String displayNote = notesStr.toLowerCase(java.util.Locale.ITALY).startsWith("note:")
+                            ? notesStr
+                            : ("Note: " + notesStr);
+                    this.notes.setText(displayNote);
                     this.notes.setVisibility(View.VISIBLE);
                 } else {
                     this.notes.setVisibility(View.GONE);
@@ -486,7 +489,14 @@ public class PickProdottoFragment extends Fragment {
                 } else {
                     this.idprodotto.setText(itemPid);
                 }
-                this.ubicazione.setText(this.item.optString("pub", ""));
+                String ubiStr = this.item.optString("pub", "").trim();
+                if (!ubiStr.isEmpty() && !"null".equalsIgnoreCase(ubiStr)) {
+                    this.ubicazione.setText(ubiStr);
+                    this.ubicazione.setVisibility(View.VISIBLE);
+                } else {
+                    this.ubicazione.setText("");
+                    this.ubicazione.setVisibility(View.GONE);
+                }
 
                 this.qty = Utils.floatRound(Float.valueOf(this.item.optString("Qty", "0").replace(',', '.')), 3);
                 this.scannerizzato = Utils.floatRound(Float.valueOf(this.item.optString("Scannerizzato", "0").replace(',', '.')), 3);
@@ -769,6 +779,12 @@ public class PickProdottoFragment extends Fragment {
             this.idprodotto.setOnClickListener(forzaScanClickListener);
             this.idprodotto.setFocusable(false);
             this.idprodotto.setFocusableInTouchMode(false);
+            View codContainer = view.findViewById(R.id.pick_cod_container);
+            if (codContainer != null) {
+                codContainer.setOnClickListener(forzaScanClickListener);
+                codContainer.setFocusable(false);
+                codContainer.setFocusableInTouchMode(false);
+            }
         }
 
         int initialIndex = getArguments() != null ? getArguments().getInt(INDEX_KEY, 0) : 0;

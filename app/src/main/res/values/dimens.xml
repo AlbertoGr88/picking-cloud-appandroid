@@ -22,4 +22,7 @@
     <dimen name="pick_pm_btn_padding_v">8dp</dimen>
     <dimen name="pick_nav_btn_min_height">48dp</dimen>
     <dimen name="pick_nav_btn_padding_v">12dp</dimen>
+    <dimen name="pick_desc_text_size">17.5sp</dimen>
+    <dimen name="pick_counter_text_size">18sp</dimen>
+    <dimen name="pick_name_padding_v">9dp</dimen>
 </resources>

@@ -69,12 +69,15 @@ fi
 RELEASE_DIR="$SCRIPT_DIR/releases"
 mkdir -p "$RELEASE_DIR"
 
+OTA_FILENAME="pickingcloud-${VERSION_NAME}.bin"
 APK_FILENAME="pickingcloud-${VERSION_NAME}.apk"
+TARGET_OTA="$RELEASE_DIR/$OTA_FILENAME"
 TARGET_APK="$RELEASE_DIR/$APK_FILENAME"
+cp "$SOURCE_APK" "$TARGET_OTA"
 cp "$SOURCE_APK" "$TARGET_APK"
 
-SHA256="$(shasum -a 256 "$TARGET_APK" | awk '{print $1}')"
-APK_URL="https://picking.cloud/apk/${APK_FILENAME}"
+SHA256="$(shasum -a 256 "$TARGET_OTA" | awk '{print $1}')"
+APK_URL="https://picking.cloud/apk/${OTA_FILENAME}"
 
 python3 - "$RELEASE_DIR/version.json" "$VERSION_CODE" "$VERSION_NAME" "$APK_URL" "$CHANGELOG" "$MANDATORY" "$SHA256" <<'PY'
 import json
@@ -98,7 +101,10 @@ echo ""
 echo "============================================================"
 echo "Release v${VERSION_NAME} (build ${VERSION_CODE}) pronta!"
 echo "Carica entrambi i file in https://picking.cloud/apk/:"
-echo "  1) $TARGET_APK"
+echo "  1) $TARGET_OTA"
 echo "  2) $RELEASE_DIR/version.json"
+echo ""
+echo "File per prima installazione manuale/USB:"
+echo "  - $TARGET_APK"
 echo "SHA-256: $SHA256"
 echo "============================================================"
