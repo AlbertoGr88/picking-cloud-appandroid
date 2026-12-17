@@ -33,4 +33,10 @@
             android:inputType="numberDecimal"
             android:defaultValue="30" />
     </PreferenceCategory>
+    <PreferenceCategory android:title="AGGIORNAMENTI" android:key="pref_key_aggiornamenti">
+        <Preference
+            android:key="check_updates"
+            android:title="Verifica aggiornamenti"
+            android:summary="Controlla se è disponibile una nuova versione dell'app" />
+    </PreferenceCategory>
 </PreferenceScreen>

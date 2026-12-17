@@ -63,7 +63,7 @@ public class VolleyController {
      * Fallback TLS per Android 5.x-6.x (API 21-23), dove network_security_config.xml
      * non è supportato: combina le CA di sistema con i certificati root ufficiali in @raw/picking_ca_bundle.
      */
-    private static SSLSocketFactory createCompatSslSocketFactory(Context context) {
+    public static SSLSocketFactory createCompatSslSocketFactory(Context context) {
         InputStream in = null;
         try {
             KeyStore combined = KeyStore.getInstance(KeyStore.getDefaultType());

@@ -23,6 +23,7 @@ import org.json.JSONObject;
 
 import cloud.picking.app.pickingcloud.BuildConfig;
 import cloud.picking.app.pickingcloud.R;
+import cloud.picking.app.pickingcloud.helper.AppUpdater;
 import cloud.picking.app.pickingcloud.helper.SharedPref;
 import cloud.picking.app.pickingcloud.helper.Utils;
 
@@ -95,9 +96,21 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             }
             this.versionView = (TextView) headerView.findViewById(R.id.version_view);
             this.versionView.setText("Versione App " + BuildConfig.VERSION_NAME);
+            this.versionView.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    DrawerLayout dl = (DrawerLayout) findViewById(R.id.drawer_layout);
+                    if (dl != null) {
+                        dl.closeDrawer(GravityCompat.START);
+                    }
+                    AppUpdater.checkForUpdate(MainActivity.this, true);
+                }
+            });
         } catch (JSONException e) {
             e.printStackTrace();
         }
+
+        AppUpdater.cleanupOldApks(this);
 
         if (!this.sharedPref.isFirstSyncPerformed()) {
             new AlertDialog.Builder(this.c)
@@ -111,6 +124,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                     })
                     .setNegativeButton(android.R.string.no, null)
                     .show();
+        } else {
+            AppUpdater.checkForUpdate(this, false);
         }
     }
 
@@ -164,6 +179,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     protected void onResume() {
         super.onResume();
         updateConnectionPill();
+        AppUpdater.resumePendingInstallIfPermitted(this);
     }
 
     public void updateConnectionPill() {

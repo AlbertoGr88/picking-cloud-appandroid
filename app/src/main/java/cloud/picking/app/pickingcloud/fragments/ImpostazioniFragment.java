@@ -7,7 +7,9 @@ import android.preference.Preference;
 import android.preference.PreferenceFragment;
 import android.text.method.DigitsKeyListener;
 
+import cloud.picking.app.pickingcloud.BuildConfig;
 import cloud.picking.app.pickingcloud.R;
+import cloud.picking.app.pickingcloud.helper.AppUpdater;
 import cloud.picking.app.pickingcloud.helper.SharedPref;
 import cloud.picking.app.pickingcloud.helper.Utils;
 
@@ -63,6 +65,25 @@ public class ImpostazioniFragment extends PreferenceFragment {
                 }
             });
         }
+
+        Preference checkUpdatesPref = findPreference("check_updates");
+        if (checkUpdatesPref != null) {
+            checkUpdatesPref.setSummary("Versione installata: " + BuildConfig.VERSION_NAME
+                    + " (build " + BuildConfig.VERSION_CODE + ") — Tocca per controllare");
+            checkUpdatesPref.setOnPreferenceClickListener(new Preference.OnPreferenceClickListener() {
+                @Override
+                public boolean onPreferenceClick(Preference preference) {
+                    AppUpdater.checkForUpdate(getActivity(), true);
+                    return true;
+                }
+            });
+        }
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        AppUpdater.resumePendingInstallIfPermitted(getActivity());
     }
 
     private void updateUnsavedQtySummary(ListPreference pref, String value) {
