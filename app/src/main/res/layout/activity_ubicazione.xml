@@ -1,37 +1,437 @@
 <?xml version="1.0" encoding="utf-8"?>
-<android.support.design.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:layout_width="match_parent" android:layout_height="match_parent">
-    <include android:layout_width="match_parent" android:layout_height="wrap_content" layout="@layout/toolbar">
-    </include>
-    <ScrollView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="78dp" app:layout_behavior="@string/appbar_scrolling_view_behavior">
-        <LinearLayout android:orientation="vertical" android:layout_width="match_parent" android:layout_height="wrap_content">
-            <RelativeLayout android:orientation="vertical" android:background="@color/lightgrey" android:paddingLeft="@dimen/activity_horizontal_margin" android:paddingTop="@dimen/activity_vertical_margin" android:paddingRight="@dimen/activity_horizontal_margin" android:paddingBottom="@dimen/activity_vertical_margin" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="16dp">
-                <RelativeLayout android:id="@id/ean_prodotto_wrapper" android:layout_width="match_parent" android:layout_height="wrap_content">
-                    <android.support.design.widget.TextInputLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:textAllCaps="false">
-                        <EditText android:id="@id/ean_prodotto" android:hint="@string/ean_prodotto" android:textAllCaps="true" style="@style/EditText">
-                        </EditText>
-                    </android.support.design.widget.TextInputLayout>
-                    <ImageView android:id="@id/ean_clear_button" android:padding="6dp" android:visibility="invisible" android:clickable="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:tint="#ffbbbbbb" android:layout_centerVertical="true" android:layout_alignParentEnd="true" app:srcCompat="@drawable/ic_clear_black_24dp">
-                    </ImageView>
-                </RelativeLayout>
-                <android.support.design.widget.TextInputLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_below="@id/ean_prodotto_wrapper" android:textAllCaps="false">
-                    <EditText android:id="@id/ean_ubicazione" android:hint="@string/ean_ubicazione" android:textAllCaps="true" style="@style/EditText">
-                    </EditText>
-                </android.support.design.widget.TextInputLayout>
-            </RelativeLayout>
-            <ProgressBar android:id="@id/progress" android:visibility="gone" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="40dp" style="?android:attr/progressBarStyle">
-            </ProgressBar>
-            <LinearLayout android:orientation="vertical" android:id="@id/ean_info" android:paddingLeft="@dimen/activity_horizontal_margin" android:paddingTop="@dimen/activity_vertical_margin" android:paddingRight="@dimen/activity_horizontal_margin" android:paddingBottom="@dimen/activity_vertical_margin" android:visibility="gone" android:layout_width="match_parent" android:layout_height="wrap_content">
-                <TextView android:textStyle="bold" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="4dp" android:text="@string/prodotto" android:textAllCaps="true" android:textAlignment="center">
-                </TextView>
-                <TextView android:textColor="@android:color/holo_green_dark" android:id="@id/descrizione" android:background="@drawable/rectangle" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="16dp" android:textAllCaps="true" android:textAlignment="center">
-                </TextView>
-                <TextView android:textStyle="bold" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="4dp" android:text="@string/ultima_ubicazione" android:textAllCaps="true" android:textAlignment="center">
-                </TextView>
-                <TextView android:textColor="@android:color/holo_green_dark" android:id="@id/ultima_ubicazione" android:background="@drawable/rectangle" android:layout_width="match_parent" android:layout_height="wrap_content" android:textAlignment="center">
-                </TextView>
+<android.support.design.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#EEF2F6">
+
+    <include
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        layout="@layout/toolbar" />
+
+    <LinearLayout
+        android:orientation="vertical"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        app:layout_behavior="@string/appbar_scrolling_view_behavior">
+
+        <ScrollView
+            android:id="@+id/ubi_scroll"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:fillViewport="true">
+
+            <LinearLayout
+                android:orientation="vertical"
+                android:paddingLeft="10dp"
+                android:paddingRight="10dp"
+                android:paddingTop="10dp"
+                android:paddingBottom="10dp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <!-- STEP 1: ARTICOLO -->
+                <LinearLayout
+                    android:id="@+id/card_step1"
+                    android:orientation="vertical"
+                    android:background="@drawable/bg_ubi_card_active"
+                    android:padding="2dp"
+                    android:layout_marginBottom="10dp"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <LinearLayout
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:background="@drawable/bg_pick_card_header"
+                        android:paddingLeft="10dp"
+                        android:paddingRight="10dp"
+                        android:paddingTop="7dp"
+                        android:paddingBottom="7dp"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+
+                        <TextView
+                            android:id="@+id/step1_badge"
+                            android:text="1"
+                            android:textSize="11sp"
+                            android:textStyle="bold"
+                            android:textColor="@android:color/white"
+                            android:gravity="center"
+                            android:background="@drawable/bg_ubi_step_badge_active"
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_marginEnd="8dp" />
+
+                        <TextView
+                            android:text="1. ARTICOLO"
+                            android:textSize="11.5sp"
+                            android:textStyle="bold"
+                            android:textColor="#334155"
+                            android:layout_width="0dp"
+                            android:layout_weight="1"
+                            android:layout_height="wrap_content" />
+
+                        <TextView
+                            android:id="@+id/step1_focus_pill"
+                            android:text="IN ASCOLTO"
+                            android:textSize="10sp"
+                            android:textStyle="bold"
+                            android:textColor="#0369A1"
+                            android:background="@drawable/bg_ubi_pill_focus"
+                            android:paddingLeft="8dp"
+                            android:paddingRight="8dp"
+                            android:paddingTop="2dp"
+                            android:paddingBottom="2dp"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+
+                        <TextView
+                            android:id="@+id/btn_cambia_prodotto"
+                            android:text="✕ Cambia"
+                            android:textSize="11.5sp"
+                            android:textStyle="bold"
+                            android:textColor="#00647b"
+                            android:background="@drawable/bg_ubi_btn_change"
+                            android:paddingLeft="9dp"
+                            android:paddingRight="9dp"
+                            android:paddingTop="4dp"
+                            android:paddingBottom="4dp"
+                            android:clickable="true"
+                            android:focusable="false"
+                            android:visibility="gone"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+
+                    <View
+                        android:background="#E2E8F0"
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp" />
+
+                    <LinearLayout
+                        android:orientation="vertical"
+                        android:padding="10dp"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+
+                        <RelativeLayout
+                            android:id="@id/ean_prodotto_wrapper"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content">
+
+                            <EditText
+                                android:id="@id/ean_prodotto"
+                                android:hint="Scansiona o inserisci EAN prodotto"
+                                android:background="@drawable/bg_ubi_input_active"
+                                android:paddingLeft="10dp"
+                                android:paddingRight="36dp"
+                                android:paddingTop="9dp"
+                                android:paddingBottom="9dp"
+                                android:textSize="15sp"
+                                android:textStyle="bold"
+                                android:textColor="#0F172A"
+                                android:textColorHint="#94A3B8"
+                                android:singleLine="true"
+                                android:inputType="textNoSuggestions|textCapCharacters"
+                                android:imeOptions="actionSearch|flagNoExtractUi"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content" />
+
+                            <ImageView
+                                android:id="@id/ean_clear_button"
+                                android:padding="6dp"
+                                android:visibility="gone"
+                                android:clickable="true"
+                                android:focusable="false"
+                                android:layout_width="32dp"
+                                android:layout_height="32dp"
+                                android:tint="#64748B"
+                                android:layout_centerVertical="true"
+                                android:layout_alignParentEnd="true"
+                                android:layout_marginEnd="4dp"
+                                app:srcCompat="@drawable/ic_clear_black_24dp" />
+                        </RelativeLayout>
+
+                        <ProgressBar
+                            android:id="@id/progress"
+                            android:visibility="gone"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            style="?android:attr/progressBarStyleSmall" />
+
+                        <!-- INFO PRODOTTO: Ubicazione Attuale (HERO) + Disponibilità + Nome compatto -->
+                        <LinearLayout
+                            android:id="@id/ean_info"
+                            android:orientation="vertical"
+                            android:visibility="gone"
+                            android:layout_marginTop="9dp"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content">
+
+                            <LinearLayout
+                                android:orientation="horizontal"
+                                android:baselineAligned="false"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content">
+
+                                <LinearLayout
+                                    android:id="@+id/ubi_hero_box"
+                                    android:orientation="vertical"
+                                    android:gravity="center_vertical"
+                                    android:background="@drawable/bg_ubi_hero_current"
+                                    android:paddingLeft="10dp"
+                                    android:paddingRight="10dp"
+                                    android:paddingTop="8dp"
+                                    android:paddingBottom="8dp"
+                                    android:layout_marginEnd="7dp"
+                                    android:layout_width="0dp"
+                                    android:layout_weight="1.85"
+                                    android:layout_height="match_parent">
+
+                                    <TextView
+                                        android:id="@+id/ubi_hero_label"
+                                        android:text="UBICAZIONE ATTUALE"
+                                        android:textSize="9.5sp"
+                                        android:textStyle="bold"
+                                        android:textColor="#BAE6FD"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content" />
+
+                                    <TextView
+                                        android:id="@id/ultima_ubicazione"
+                                        android:textSize="@dimen/ubi_hero_val_text_size"
+                                        android:textStyle="bold"
+                                        android:textColor="@android:color/white"
+                                        android:layout_marginTop="2dp"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content" />
+                                </LinearLayout>
+
+                                <LinearLayout
+                                    android:id="@+id/ubi_disp_box"
+                                    android:orientation="vertical"
+                                    android:gravity="center"
+                                    android:background="@drawable/bg_ubi_disp_ok"
+                                    android:paddingLeft="6dp"
+                                    android:paddingRight="6dp"
+                                    android:paddingTop="8dp"
+                                    android:paddingBottom="8dp"
+                                    android:layout_width="0dp"
+                                    android:layout_weight="1"
+                                    android:layout_height="match_parent">
+
+                                    <TextView
+                                        android:id="@+id/ubi_disp_label"
+                                        android:text="DISPONIBILI"
+                                        android:textSize="9.5sp"
+                                        android:textStyle="bold"
+                                        android:textColor="#047857"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content" />
+
+                                    <TextView
+                                        android:id="@+id/ubi_disp_val"
+                                        android:text="0"
+                                        android:textSize="@dimen/ubi_disp_val_text_size"
+                                        android:textStyle="bold"
+                                        android:textColor="#065F46"
+                                        android:layout_marginTop="1dp"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content" />
+
+                                    <TextView
+                                        android:id="@+id/ubi_disp_unit"
+                                        android:text="pezzi"
+                                        android:textSize="10sp"
+                                        android:textStyle="bold"
+                                        android:textColor="#059669"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content" />
+                                </LinearLayout>
+                            </LinearLayout>
+
+                            <TextView
+                                android:id="@id/descrizione"
+                                android:background="@drawable/bg_ubi_compact_prod"
+                                android:paddingLeft="10dp"
+                                android:paddingRight="9dp"
+                                android:paddingTop="6dp"
+                                android:paddingBottom="6dp"
+                                android:layout_marginTop="8dp"
+                                android:textSize="12.5sp"
+                                android:textColor="#334155"
+                                android:lineSpacingExtra="1dp"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- STEP 2: NUOVA UBICAZIONE -->
+                <LinearLayout
+                    android:id="@+id/card_step2"
+                    android:orientation="vertical"
+                    android:background="@drawable/bg_ubi_card_idle"
+                    android:padding="2dp"
+                    android:alpha="0.55"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <LinearLayout
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:background="@drawable/bg_pick_card_header"
+                        android:paddingLeft="10dp"
+                        android:paddingRight="10dp"
+                        android:paddingTop="7dp"
+                        android:paddingBottom="7dp"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+
+                        <TextView
+                            android:id="@+id/step2_badge"
+                            android:text="2"
+                            android:textSize="11sp"
+                            android:textStyle="bold"
+                            android:textColor="@android:color/white"
+                            android:gravity="center"
+                            android:background="@drawable/bg_ubi_step_badge_muted"
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_marginEnd="8dp" />
+
+                        <TextView
+                            android:text="2. NUOVA UBICAZIONE"
+                            android:textSize="11.5sp"
+                            android:textStyle="bold"
+                            android:textColor="#334155"
+                            android:layout_width="0dp"
+                            android:layout_weight="1"
+                            android:layout_height="wrap_content" />
+
+                        <TextView
+                            android:id="@+id/step2_focus_pill"
+                            android:text="FOCUS ATTIVO"
+                            android:textSize="10sp"
+                            android:textStyle="bold"
+                            android:textColor="#0369A1"
+                            android:background="@drawable/bg_ubi_pill_focus"
+                            android:paddingLeft="8dp"
+                            android:paddingRight="8dp"
+                            android:paddingTop="2dp"
+                            android:paddingBottom="2dp"
+                            android:visibility="gone"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+
+                    <View
+                        android:background="#E2E8F0"
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp" />
+
+                    <LinearLayout
+                        android:orientation="vertical"
+                        android:padding="10dp"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+
+                        <RelativeLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content">
+
+                            <EditText
+                                android:id="@id/ean_ubicazione"
+                                android:hint="Disponibile dopo la lettura articolo"
+                                android:background="@drawable/bg_ubi_input_readonly"
+                                android:paddingLeft="10dp"
+                                android:paddingRight="36dp"
+                                android:paddingTop="9dp"
+                                android:paddingBottom="9dp"
+                                android:textSize="15sp"
+                                android:textStyle="bold"
+                                android:textColor="#0F172A"
+                                android:textColorHint="#94A3B8"
+                                android:singleLine="true"
+                                android:enabled="false"
+                                android:focusable="false"
+                                android:focusableInTouchMode="false"
+                                android:inputType="textNoSuggestions|textCapCharacters"
+                                android:imeOptions="actionDone|flagNoExtractUi"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content" />
+
+                            <ImageView
+                                android:id="@+id/ubi_clear_button"
+                                android:padding="6dp"
+                                android:visibility="gone"
+                                android:clickable="true"
+                                android:focusable="false"
+                                android:layout_width="32dp"
+                                android:layout_height="32dp"
+                                android:tint="#64748B"
+                                android:layout_centerVertical="true"
+                                android:layout_alignParentEnd="true"
+                                android:layout_marginEnd="4dp"
+                                app:srcCompat="@drawable/ic_clear_black_24dp" />
+                        </RelativeLayout>
+
+                        <TextView
+                            android:id="@+id/ubi_error_banner"
+                            android:visibility="gone"
+                            android:background="@drawable/bg_pick_note_box"
+                            android:paddingLeft="10dp"
+                            android:paddingRight="8dp"
+                            android:paddingTop="7dp"
+                            android:paddingBottom="7dp"
+                            android:layout_marginTop="8dp"
+                            android:textSize="12sp"
+                            android:textStyle="bold"
+                            android:textColor="#B91C1C"
+                            android:lineSpacingExtra="1dp"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content" />
+
+                        <TextView
+                            android:id="@+id/ubi_hint_text"
+                            android:text="Scansiona prima il prodotto per abilitare l'ubicazione."
+                            android:textSize="11sp"
+                            android:textColor="#64748B"
+                            android:layout_marginTop="6dp"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content" />
+
+                        <Button
+                            android:id="@id/btn_assegna"
+                            android:text="@string/assegna_ubicazione"
+                            android:textSize="15sp"
+                            android:textStyle="bold"
+                            android:textColor="#64748B"
+                            android:background="@drawable/bg_ubi_btn_assign_disabled"
+                            android:enabled="false"
+                            android:focusable="false"
+                            android:focusableInTouchMode="false"
+                            android:minHeight="48dp"
+                            android:layout_marginTop="10dp"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/txt_pending_ubicazioni"
+                    android:textSize="11.5sp"
+                    android:textColor="#475569"
+                    android:gravity="center"
+                    android:layout_marginTop="10dp"
+                    android:layout_marginBottom="4dp"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
             </LinearLayout>
-        </LinearLayout>
-    </ScrollView>
-    <Button android:layout_gravity="bottom|end" android:id="@id/btn_assegna" android:visibility="gone" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/activity_horizontal_margin" android:layout_marginRight="@dimen/activity_horizontal_margin" android:layout_marginBottom="@dimen/activity_vertical_margin" android:text="@string/assegna_ubicazione" style="@style/AppTheme.Button.Primary">
-    </Button>
+        </ScrollView>
+    </LinearLayout>
 </android.support.design.widget.CoordinatorLayout>

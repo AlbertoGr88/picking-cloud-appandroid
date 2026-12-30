@@ -25,4 +25,6 @@
     <dimen name="pick_desc_text_size">17.5sp</dimen>
     <dimen name="pick_counter_text_size">18sp</dimen>
     <dimen name="pick_name_padding_v">9dp</dimen>
+    <dimen name="ubi_hero_val_text_size">18sp</dimen>
+    <dimen name="ubi_disp_val_text_size">18sp</dimen>
 </resources>

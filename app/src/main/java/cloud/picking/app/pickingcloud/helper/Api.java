@@ -2,6 +2,8 @@ package cloud.picking.app.pickingcloud.helper;
 
 import android.net.Uri;
 
+import cloud.picking.app.pickingcloud.BuildConfig;
+
 public class Api {
     public static final String ANAGRAFICHE = "anagrafiche";
     public static final String APP_FORZA_SCAN = "app_forza_scan";
@@ -81,14 +83,14 @@ public class Api {
             }
             return customBuilder
                     .appendQueryParameter("log", "0")
-                    .appendQueryParameter("version_name", "1.7");
+                    .appendQueryParameter("version_name", BuildConfig.VERSION_NAME);
         }
         return new Uri.Builder()
                 .scheme("https")
                 .authority(SUBDOMAIN + ".picking.cloud")
                 .path("api/")
                 .appendQueryParameter("log", "0")
-                .appendQueryParameter("version_name", "1.7");
+                .appendQueryParameter("version_name", BuildConfig.VERSION_NAME);
     }
 
     public static String getSubdomain() {
